@@ -36,46 +36,44 @@ export const Landing: React.FC = () => {
       </header>
 
       {/* Hero Section */}
-      <main className="px-14 pt-12 pb-6 flex items-center gap-0 bg-white">
+      <main className="mx-auto grid w-full max-w-7xl grid-cols-1 items-center gap-8 bg-white px-6 py-10 lg:grid-cols-2 lg:gap-12 lg:px-10">
         {/* Left Content */}
-        <div className="flex-1 relative flex items-center justify-center">
-          <div className="relative">
-            <div 
-              className="w-[700px] max-w-full aspect-[5/4] overflow-hidden transition-all duration-300 hover:-translate-y-2 hover:scale-105"
-              style={{ 
-                borderRadius: '140px',
-                boxShadow: '0 20px 60px rgba(0, 0, 0, 0.3)'
-              }}
-            >
-              <img 
-                src="/images/registration-hero.jpg" 
-                alt="Students learning together" 
-                className="w-full h-full object-cover"
-              />
-            </div>
+        <div className="w-full max-w-[520px] justify-self-center">
+          <div
+            className="aspect-[5/4] w-full overflow-hidden transition-transform duration-300 hover:-translate-y-1 hover:scale-[1.02]"
+            style={{
+              borderRadius: '96px',
+              boxShadow: '0 16px 42px rgba(0, 0, 0, 0.22)'
+            }}
+          >
+            <img
+              src="/images/registration-hero.jpg"
+              alt="Students learning together"
+              className="h-full w-full object-cover"
+            />
           </div>
         </div>
 
         {/* Right Content */}
-        <div className="flex-1 max-w-xl -translate-x-8 -translate-y-8">
-          <h1 className="text-gray-900 text-4xl font-bold leading-tight mb-8">
+        <div className="w-full max-w-xl justify-self-center lg:justify-self-start">
+          <h1 className="mb-6 text-3xl font-bold leading-tight text-gray-900">
             The premier platform for skill exchange and peer learning
           </h1>
 
-          <ul className="text-gray-700 text-lg mb-8 leading-relaxed list-disc pl-6">
-            <li className="mb-3">Empowering students to become multifaceted by learning new skills outside their discipline.</li>
-            <li className="mb-3">Connecting tertiary students nationwide.</li>
+          <ul className="mb-6 list-disc space-y-2 pl-5 text-base leading-relaxed text-gray-700">
+            <li>Empowering students to become multifaceted by learning new skills outside their discipline.</li>
+            <li>Connecting tertiary students nationwide.</li>
             <li>Get rewarded for sharing your skills with others.</li>
           </ul>
 
-          <div className="flex items-center gap-6">
+          <div className="flex items-center">
             <Link
               to="/register"
-              className="ml-24 mt-2 px-12 py-4 text-lg font-semibold rounded-full transition-all duration-300 hover:-translate-y-1 hover:scale-105"
-              style={{ 
+              className="mt-1 rounded-full px-9 py-3 text-base font-semibold transition-all duration-300 hover:-translate-y-1 hover:scale-105"
+              style={{
                 background: '#1e7a46',
                 color: 'white',
-                boxShadow: '0 10px 30px rgba(30, 122, 70, 0.3)'
+                boxShadow: '0 8px 24px rgba(30, 122, 70, 0.25)'
               }}
             >
               REGISTER NOW
