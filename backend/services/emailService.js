@@ -1,23 +1,17 @@
-const nodemailer = require('nodemailer');
+const axios = require('axios');
 require('dotenv').config();
+
+// Mailjet's HTTPS Send API. Render (and most PaaS free tiers) block outbound SMTP
+// on ports 25/465/587, so SMTP would hang until it times out. Port 443 always works.
+const MAILJET_SEND_URL = 'https://api.mailjet.com/v3.1/send';
+const MAILJET_SENDER_URL = 'https://api.mailjet.com/v3/REST/sender?limit=1';
+const MAILJET_TIMEOUT_MS = 15000;
 
 class EmailService {
   constructor() {
     this.mailjetApiKey = process.env.MAILJET_API_KEY;
     this.mailjetApiSecret = process.env.MAILJET_API_SECRET;
     this.fromEmail = process.env.MAILJET_FROM_EMAIL;
-    this.transporter = this.mailjetApiKey && this.mailjetApiSecret
-      ? nodemailer.createTransport({
-        host: 'in-v3.mailjet.com',
-        port: 587,
-        secure: false,
-        requireTLS: true,
-        auth: {
-          user: this.mailjetApiKey,
-          pass: this.mailjetApiSecret
-        }
-      })
-      : null;
 
     if (this.getMissingConfiguration().length) {
       console.error('WARNING: Mailjet email is not configured; set MAILJET_API_KEY, MAILJET_API_SECRET, and MAILJET_FROM_EMAIL');
@@ -42,31 +36,67 @@ class EmailService {
     return missing;
   }
 
+  // "NEXUS <noreply@example.com>" -> { Name: 'NEXUS', Email: 'noreply@example.com' }
+  getFromAddress() {
+    const raw = (this.fromEmail || '').trim();
+    const match = raw.match(/^(.*)<([^>]+)>$/);
+    if (!match) return { Email: raw };
+
+    const name = match[1].trim().replace(/^"|"$/g, '');
+    const email = match[2].trim();
+    return name ? { Email: email, Name: name } : { Email: email };
+  }
+
   async sendEmail(recipientEmail, subject, htmlContent, emailType) {
     const missing = this.getMissingConfiguration();
-    if (!this.transporter || missing.length) {
+    if (missing.length) {
       const error = `Email service is not configured. Missing: ${missing.join(', ')}`;
       console.error(error);
       return { success: false, error };
     }
 
     try {
-      const result = await this.transporter.sendMail({
-        from: this.fromEmail,
-        to: recipientEmail,
-        subject,
-        html: htmlContent
-      });
+      const response = await axios.post(
+        MAILJET_SEND_URL,
+        {
+          Messages: [
+            {
+              From: this.getFromAddress(),
+              To: [{ Email: recipientEmail }],
+              Subject: subject,
+              HTMLPart: htmlContent
+            }
+          ]
+        },
+        {
+          auth: {
+            username: this.mailjetApiKey,
+            password: this.mailjetApiSecret
+          },
+          timeout: MAILJET_TIMEOUT_MS
+        }
+      );
 
+      const message = response.data && response.data.Messages && response.data.Messages[0];
+      if (!message || message.Status !== 'success') {
+        const reasons = (message && message.Errors ? message.Errors : [])
+          .map((entry) => entry.ErrorMessage)
+          .filter(Boolean);
+        throw new Error(reasons.join('; ') || 'Mailjet rejected the message');
+      }
+
+      const recipient = (message.To && message.To[0]) || {};
       return {
         success: true,
-        messageId: result.messageId
+        messageId: String(recipient.MessageID || recipient.MessageUUID || '')
       };
     } catch (error) {
-      console.error(`ERROR: Failed to send ${emailType} email:`, error);
+      const apiError = error.response && error.response.data;
+      const details = (apiError && (apiError.ErrorMessage || apiError.ErrorInfo)) || error.message || 'Failed to send email';
+      console.error(`ERROR: Failed to send ${emailType} email:`, details);
       return {
         success: false,
-        error: error.message || 'Failed to send email'
+        error: details
       };
     }
   }
@@ -391,16 +421,22 @@ class EmailService {
   // Test email service (optional - for debugging)
   async testConnection() {
     const missing = this.getMissingConfiguration();
-    if (!this.transporter || missing.length) {
+    if (missing.length) {
       console.error(`ERROR: Mailjet email is not configured. Missing: ${missing.join(', ')}`);
       return false;
     }
 
     try {
-      await this.transporter.verify();
+      await axios.get(MAILJET_SENDER_URL, {
+        auth: {
+          username: this.mailjetApiKey,
+          password: this.mailjetApiSecret
+        },
+        timeout: MAILJET_TIMEOUT_MS
+      });
       return true;
     } catch (error) {
-      console.error('ERROR: Email service configuration error:', error);
+      console.error('ERROR: Email service configuration error:', error.message);
       return false;
     }
   }

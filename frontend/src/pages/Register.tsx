@@ -67,7 +67,7 @@ export const Register: React.FC = () => {
         },
         body: JSON.stringify(formData),
         // Don't let a hanging/unreachable API leave the button spinning forever.
-        signal: AbortSignal.timeout(20000),
+        signal: AbortSignal.timeout(45000),
       });
 
       // The API host can answer with plain text (a proxy, or a backend that is
@@ -90,8 +90,15 @@ export const Register: React.FC = () => {
       } else {
         setError(`Registration failed (HTTP ${response.status}). The server did not respond correctly — it may be offline.`);
       }
-    } catch {
-      setError('Could not reach the server. Please check your connection and try again.');
+    } catch (error) {
+      // A cold Render instance can exceed the abort timeout; say so honestly
+      // instead of blaming the user's connection.
+      const timedOut = error instanceof DOMException && error.name === 'TimeoutError';
+      setError(
+        timedOut
+          ? 'The server took too long to respond. Please try again in a moment.'
+          : 'Could not reach the server. Please check your connection and try again.'
+      );
     } finally {
       setLoading(false);
     }
