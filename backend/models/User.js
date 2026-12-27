@@ -401,6 +401,37 @@ class User {
     return result.rows[0];
   }
 
+  static async updateUnverifiedRegistration(userId, userData) {
+    const {
+      studentId,
+      password,
+      firstName,
+      lastName,
+      bio = null,
+      degreeProgram = null,
+      yearOfStudy = null
+    } = userData;
+
+    const passwordHash = await bcrypt.hash(password, 10);
+    const result = await query(
+      `UPDATE users
+       SET student_id = $2,
+           password_hash = $3,
+           first_name = COALESCE($4, first_name),
+           last_name = COALESCE($5, last_name),
+           bio = COALESCE($6, bio),
+           degree_program = COALESCE($7, degree_program),
+           year_of_study = COALESCE($8, year_of_study),
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = $1 AND email_verified = false AND is_active = true
+       RETURNING id, student_id, email, first_name, last_name, bio, degree_program,
+                 year_of_study, time_credits, email_verified, created_at`,
+      [userId, studentId, passwordHash, firstName, lastName, bio, degreeProgram, yearOfStudy]
+    );
+
+    return result.rows[0];
+  }
+
   // Find unverified user by email
   static async findUnverifiedByEmail(email) {
     const result = await query(

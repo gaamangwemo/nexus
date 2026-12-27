@@ -124,20 +124,26 @@ router.post('/register', otpLimiter, registerValidation, async (req, res) => {
       });
     }
 
+    const unverifiedUser = await User.findUnverifiedByEmail(email);
+    if (unverifiedUser && unverifiedUser.student_id !== studentId) {
+      return res.status(409).json({
+        message: 'An unverified account with this email already exists with a different student ID'
+      });
+    }
+
     const existingUserByStudentId = await User.findByStudentId(studentId);
-    if (existingUserByStudentId) {
+    if (existingUserByStudentId && existingUserByStudentId.id !== unverifiedUser?.id) {
       return res.status(409).json({
         message: 'User with this student ID already exists'
       });
     }
 
-    // Check for unverified user and update if exists
-    const unverifiedUser = await User.findUnverifiedByEmail(email);
     let newUser;
     
     if (unverifiedUser) {
-      // Update existing unverified user
-      newUser = await User.updateProfile(unverifiedUser.id, {
+      newUser = await User.updateUnverifiedRegistration(unverifiedUser.id, {
+        studentId,
+        password,
         firstName,
         lastName,
         bio,
@@ -155,6 +161,12 @@ router.post('/register', otpLimiter, registerValidation, async (req, res) => {
         bio,
         degreeProgram,
         yearOfStudy
+      });
+    }
+
+    if (!newUser) {
+      return res.status(409).json({
+        message: 'This registration is no longer pending. Please log in or contact support.'
       });
     }
 
