@@ -68,7 +68,7 @@ export const Login: React.FC = () => {
           <div className="text-center mb-8">
             <div className="flex justify-center mb-6">
               <img 
-                src="/images/node.png" 
+                src="/images/Node.png" 
                 alt="NEXUS Logo" 
                 className="w-20 h-20 object-contain"
               />

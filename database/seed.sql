@@ -1,7 +1,7 @@
 -- Sample data for NEXUS platform
 -- Run this after creating the schema
 
--- Sample users (passwords are hashed version of 'password123')
+-- Sample users (passwords are hashed version of 'password')
 INSERT INTO users (student_id, email, password_hash, first_name, last_name, bio, degree_program, year_of_study, time_credits) VALUES
 ('202200001', '202200001@ub.ac.bw', '$2a$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Dennis', 'Gaamangwe', 'Passionate about full-stack development and AI. Currently building web applications with React and Node.js.', 'BSc Computer Science', 3, 45),
 ('202100234', '202100234@ub.ac.bw', '$2a$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Thabo', 'Modise', 'Frontend developer with a passion for React and modern web technologies.', 'BSc Computer Science', 4, 32),
@@ -11,6 +11,13 @@ INSERT INTO users (student_id, email, password_hash, first_name, last_name, bio,
 ('202100156', '202100156@ub.ac.bw', '$2a$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Neo', 'Gasebalwe', 'Native Spanish speaker and language enthusiast. Love helping others learn languages.', 'BA Languages', 3, 25),
 ('202200178', '202200178@ub.ac.bw', '$2a$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Refilwe', 'Dube', 'UI/UX designer with experience in Figma and user research. Love creating beautiful interfaces.', 'BSc Multimedia', 3, 35),
 ('202100203', '202100203@ub.ac.bw', '$2a$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Onthatile', 'Ntshole', 'Data science student with expertise in Python and statistical analysis.', 'BSc Statistics', 4, 30);
+
+UPDATE users
+SET email_verified = TRUE, email_verified_at = CURRENT_TIMESTAMP
+WHERE student_id IN (
+  '202200001', '202100234', '202200145', '202100089',
+  '202200267', '202100156', '202200178', '202100203'
+);
 
 -- Sample skills (offers and requests)
 -- Columns: user_id, title, description, category, duration_per_week, location, credits_required, tags
@@ -30,28 +37,53 @@ INSERT INTO skills (user_id, title, description, category, duration_per_week, lo
 -- Sample exchange request (completed)
 INSERT INTO exchange_requests (skill_id, requester_id, instructor_id, status, message, total_credits, escrow_credits, session_count) VALUES
 ((SELECT id FROM skills WHERE title = 'React.js Fundamentals' LIMIT 1),
- (SELECT id FROM users WHERE student_id = '202100234'),
- (SELECT id FROM users WHERE student_id = '202200001'),
+(SELECT id FROM users WHERE student_id = '202200001'),
+(SELECT id FROM users WHERE student_id = '202100234'),
  'completed', 'Hi! I would love to learn React from you.', 3, 0, 1);
 
 -- Sample transaction (escrow release after completion)
-INSERT INTO transactions (from_user_id, to_user_id, amount, type, description, exchange_request_id) VALUES
-((SELECT id FROM users WHERE student_id = '202100234'),
- (SELECT id FROM users WHERE student_id = '202200001'),
+INSERT INTO transactions (from_user_id, to_user_id, credits, transaction_type, description, exchange_request_id) VALUES
+((SELECT id FROM users WHERE student_id = '202200001'),
+ (SELECT id FROM users WHERE student_id = '202100234'),
  3, 'escrow_release', 'Credits released for React.js Fundamentals',
  (SELECT id FROM exchange_requests WHERE status = 'completed' LIMIT 1));
 
 -- Sample exchange review
-INSERT INTO exchange_reviews (exchange_id, reviewer_id, instructor_id, rating, comment) VALUES
+INSERT INTO exchange_reviews (exchange_request_id, reviewer_id, reviewee_id, skill_title, rating, comment) VALUES
 ((SELECT id FROM exchange_requests WHERE status = 'completed' LIMIT 1),
- (SELECT id FROM users WHERE student_id = '202100234'),
- (SELECT id FROM users WHERE student_id = '202200001'),
- 5, 'Excellent teacher! Very patient and explains concepts clearly. Helped me understand React hooks in no time.');
+(SELECT id FROM users WHERE student_id = '202200001'),
+(SELECT id FROM users WHERE student_id = '202100234'),
+'React.js Fundamentals',
+5, 'Excellent teacher! Very patient and explains concepts clearly. Helped me understand React hooks in no time.');
 
 -- Sample messages
 INSERT INTO messages (sender_id, receiver_id, exchange_request_id, content) VALUES
-((SELECT id FROM users WHERE student_id = '202100234'), (SELECT id FROM users WHERE student_id = '202200001'), (SELECT id FROM exchange_requests WHERE status = 'completed' LIMIT 1), 'Hi Dennis! I saw your offer to teach React. I''m interested in learning.'),
-((SELECT id FROM users WHERE student_id = '202200001'), (SELECT id FROM users WHERE student_id = '202100234'), (SELECT id FROM exchange_requests WHERE status = 'completed' LIMIT 1), 'Hey Thabo! That''s great. I''d be happy to help. What''s your experience level with JavaScript?'),
-((SELECT id FROM users WHERE student_id = '202100234'), (SELECT id FROM users WHERE student_id = '202200001'), (SELECT id FROM exchange_requests WHERE status = 'completed' LIMIT 1), 'I''m comfortable with ES6 basics. I''ve built a few small projects but never used a framework.'),
-((SELECT id FROM users WHERE student_id = '202200001'), (SELECT id FROM users WHERE student_id = '202100234'), (SELECT id FROM exchange_requests WHERE status = 'completed' LIMIT 1), 'Perfect! That''s a good foundation. We can start with components and hooks. Are you free this week?'),
-((SELECT id FROM users WHERE student_id = '202100234'), (SELECT id FROM users WHERE student_id = '202200001'), (SELECT id FROM exchange_requests WHERE status = 'completed' LIMIT 1), 'Thanks for the React session!');
+((SELECT id FROM users WHERE student_id = '202200001'), (SELECT id FROM users WHERE student_id = '202100234'), (SELECT id FROM exchange_requests WHERE status = 'completed' LIMIT 1), 'Hi Thabo! I saw your offer to teach React. I''m interested in learning.'),
+((SELECT id FROM users WHERE student_id = '202100234'), (SELECT id FROM users WHERE student_id = '202200001'), (SELECT id FROM exchange_requests WHERE status = 'completed' LIMIT 1), 'Hey Dennis! That''s great. I''d be happy to help. What''s your experience level with JavaScript?'),
+((SELECT id FROM users WHERE student_id = '202200001'), (SELECT id FROM users WHERE student_id = '202100234'), (SELECT id FROM exchange_requests WHERE status = 'completed' LIMIT 1), 'I''m comfortable with ES6 basics. I''ve built a few small projects but never used a framework.'),
+((SELECT id FROM users WHERE student_id = '202100234'), (SELECT id FROM users WHERE student_id = '202200001'), (SELECT id FROM exchange_requests WHERE status = 'completed' LIMIT 1), 'Perfect! That''s a good foundation. We can start with components and hooks. Are you free this week?'),
+((SELECT id FROM users WHERE student_id = '202200001'), (SELECT id FROM users WHERE student_id = '202100234'), (SELECT id FROM exchange_requests WHERE status = 'completed' LIMIT 1), 'Thanks for the React session!');
+
+
+-- ============================================================================
+-- Teacher rewards demo data
+-- Partner names are FICTIONAL placeholders. Replace them only with shops that
+-- have agreed to take part. Demo shop PIN for both partners: 1234
+-- ============================================================================
+INSERT INTO partners (name, partner_type, campus, location, redemption_pin_hash) VALUES
+('Campus Grind Coffee (demo)', 'coffee', 'Main Campus', 'Near the Library',
+ '$2b$10$cKZE/xFxFm5ZGleQls/6meUtwPGx/dw8flwCIWeTiq1Y/4e74LxMO'),
+('Page Turner Books (demo)', 'bookstore', 'Main Campus', 'Student Centre, Ground Floor',
+ '$2b$10$cKZE/xFxFm5ZGleQls/6meUtwPGx/dw8flwCIWeTiq1Y/4e74LxMO');
+
+INSERT INTO perk_offers (perk_type, partner_id, title, description, credit_cost, discount_percent, stock, valid_days) VALUES
+('partner_voucher', (SELECT id FROM partners WHERE name = 'Campus Grind Coffee (demo)'),
+ 'Free regular coffee', 'Any regular hot coffee.', 1, NULL, 50, 14),
+('partner_voucher', (SELECT id FROM partners WHERE name = 'Page Turner Books (demo)'),
+ 'P50 bookstore voucher', 'P50 off any purchase over P100.', 3, NULL, 20, 30);
+
+INSERT INTO events (title, description, event_type, starts_at, location, capacity, credit_cost) VALUES
+('Mentor Meetup', 'Meet other NEXUS mentors and share teaching tips.', 'meetup',
+ NOW() + INTERVAL '14 days', 'Student Centre, Room 2', 30, 1),
+('Workshop: Teaching Online Effectively', 'Practical techniques for engaging online sessions.', 'workshop',
+ NOW() + INTERVAL '21 days', 'Computer Lab 3', 20, 2);

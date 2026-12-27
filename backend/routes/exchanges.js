@@ -5,6 +5,14 @@ const Exchange = require('../models/Exchange');
 const ExchangeSession = require('../models/ExchangeSession');
 const { authenticateToken } = require('../middleware/auth');
 
+const sanitizeSession = (session) => {
+  if (!session) return session;
+  const safeSession = { ...session };
+  delete safeSession.verification_code;
+  delete safeSession.code_attempts;
+  return safeSession;
+};
+
 // Get user's exchange requests (frontend expects this endpoint)
 router.get('/requests', authenticateToken, async (req, res) => {
   try {
@@ -103,8 +111,11 @@ router.post('/request', authenticateToken, async (req, res) => {
     
   } catch (error) {
     console.error('Error creating exchange request:', error);
-    if (error.message === 'Insufficient credits') {
+    if (error.message === 'Insufficient credits' || error.code === 'OWN_SKILL') {
       return res.status(400).json({ message: error.message });
+    }
+    if (error.code === 'ALREADY_ENROLLED') {
+      return res.status(409).json({ message: error.message, exchangeId: error.exchangeId });
     }
     res.status(500).json({ message: 'Failed to create exchange request' });
   }
@@ -305,7 +316,7 @@ router.post('/:exchangeId/sessions', authenticateToken, async (req, res) => {
       topicsCovered
     });
     
-    res.status(201).json(session);
+    res.status(201).json(sanitizeSession(session));
   } catch (error) {
     console.error('Error creating session:', error);
     res.status(500).json({ message: error.message || 'Failed to create session' });
@@ -316,6 +327,14 @@ router.post('/:exchangeId/sessions', authenticateToken, async (req, res) => {
 router.get('/:exchangeId/sessions', authenticateToken, async (req, res) => {
   try {
     const { exchangeId } = req.params;
+    const accessResult = await query(
+      'SELECT 1 FROM exchange_requests WHERE id = $1 AND (requester_id = $2 OR instructor_id = $2)',
+      [exchangeId, req.user.id]
+    );
+    if (accessResult.rows.length === 0) {
+      return res.status(404).json({ message: 'Exchange not found' });
+    }
+
     const sessions = await ExchangeSession.getByExchangeId(exchangeId);
     res.json(sessions);
   } catch (error) {
@@ -328,13 +347,22 @@ router.get('/:exchangeId/sessions', authenticateToken, async (req, res) => {
 router.get('/sessions/:sessionId', authenticateToken, async (req, res) => {
   try {
     const { sessionId } = req.params;
+    const accessResult = await query(
+      `SELECT 1
+       FROM exchange_sessions es
+       JOIN exchange_requests er ON er.id = es.exchange_request_id
+       WHERE es.id = $1 AND (er.requester_id = $2 OR er.instructor_id = $2)`,
+      [sessionId, req.user.id]
+    );
+    if (accessResult.rows.length === 0) {
+      return res.status(404).json({ message: 'Session not found' });
+    }
+
     const session = await ExchangeSession.getById(sessionId);
-    
     if (!session) {
       return res.status(404).json({ message: 'Session not found' });
     }
-    
-    res.json(session);
+    res.json(sanitizeSession(session));
   } catch (error) {
     console.error('Error fetching session:', error);
     res.status(500).json({ message: 'Failed to fetch session' });
@@ -348,7 +376,7 @@ router.put('/sessions/:sessionId', authenticateToken, async (req, res) => {
     const updates = req.body;
     
     const session = await ExchangeSession.updateSession(sessionId, updates);
-    res.json(session);
+    res.json(sanitizeSession(session));
   } catch (error) {
     console.error('Error updating session:', error);
     res.status(500).json({ message: error.message || 'Failed to update session' });
@@ -359,13 +387,25 @@ router.put('/sessions/:sessionId', authenticateToken, async (req, res) => {
 router.post('/sessions/:sessionId/confirm', authenticateToken, async (req, res) => {
   try {
     const { sessionId } = req.params;
-    const { role, sessionNotes } = req.body;
+    const { sessionNotes } = req.body;
     
-    const result = await ExchangeSession.confirmSession(sessionId, role, sessionNotes);
-    res.json(result);
+    const result = await ExchangeSession.confirmSession(sessionId, req.user.id, sessionNotes);
+    res.json({ ...result, session: sanitizeSession(result.session) });
   } catch (error) {
     console.error('Error confirming session:', error);
-    res.status(500).json({ message: error.message || 'Failed to confirm session' });
+    res.status(error.statusCode || 500).json({ message: error.message || 'Failed to confirm session' });
+  }
+});
+
+// Learner explicitly releases credits after the instructor marks the session complete.
+router.post('/sessions/:sessionId/release', authenticateToken, async (req, res) => {
+  try {
+    const { sessionId } = req.params;
+    const result = await ExchangeSession.releaseCreditsByLearner(sessionId, req.user.id);
+    res.json({ ...result, session: sanitizeSession(result.session) });
+  } catch (error) {
+    console.error('Error releasing session credits:', error);
+    res.status(error.statusCode || 500).json({ message: error.message || 'Failed to release credits' });
   }
 });
 
@@ -375,13 +415,13 @@ router.post('/sessions/:sessionId/verify-code', authenticateToken, async (req, r
     const { sessionId } = req.params;
     const { verificationCode } = req.body;
     
-    const result = await ExchangeSession.verifyCode(sessionId, verificationCode);
-    res.json(result);
+    const result = await ExchangeSession.verifyCode(sessionId, req.user.id, verificationCode);
+    res.json({ ...result, session: sanitizeSession(result.session) });
   } catch (error) {
     console.error('Error verifying code:', error);
     
     // Return 400 for validation errors, 500 for server errors
-    const statusCode = error.message.includes('Invalid') || error.message.includes('not found') ? 400 : 500;
+    const statusCode = error.statusCode || (error.message.includes('Invalid') || error.message.includes('not found') ? 400 : 500);
     res.status(statusCode).json({ message: error.message || 'Failed to verify code' });
   }
 });
@@ -431,11 +471,11 @@ router.post('/sessions/:sessionId/join', authenticateToken, async (req, res) => 
         WHERE id = $1
         RETURNING *`;
     } else {
-      return res.json({ message: 'Join already recorded', session });
+      return res.json({ message: 'Join already recorded', session: sanitizeSession(session) });
     }
 
     const updated = await query(updateQuery, [sessionId]);
-    res.json({ message: 'Join recorded', session: updated.rows[0] });
+    res.json({ message: 'Join recorded', session: sanitizeSession(updated.rows[0]) });
 
   } catch (error) {
     console.error('Error recording session join:', error);

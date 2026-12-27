@@ -173,7 +173,7 @@ export const ForgotPassword: React.FC = () => {
             </h2>
             <p className="text-sm text-white opacity-90">
               {step === 'email'
-                ? 'Enter your UB email to receive a reset code'
+                ? 'Enter your email to receive a reset code'
                 : `Enter the 6-digit code sent to ${email}`}
             </p>
           </div>
@@ -188,7 +188,7 @@ export const ForgotPassword: React.FC = () => {
           {step === 'email' && (
             <form className="space-y-6" onSubmit={handleSendCode}>
               <div>
-                <label className="block text-sm font-medium mb-2 text-white">University Email</label>
+                <label className="block text-sm font-medium mb-2 text-white">Email Address</label>
                 <input
                   type="email"
                   value={email}
@@ -196,8 +196,7 @@ export const ForgotPassword: React.FC = () => {
                   className="w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2 transition-colors placeholder-white placeholder-opacity-70"
                   style={inputStyle}
                   placeholder="202200358@ub.ac.bw"
-                  pattern="\d{9,10}@ub\.ac\.bw"
-                  title="Must be a valid UB email (studentID@ub.ac.bw)"
+
                   required
                 />
               </div>

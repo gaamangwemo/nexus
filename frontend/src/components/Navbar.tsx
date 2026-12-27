@@ -75,6 +75,28 @@ export const Navbar: React.FC = () => {
             </button>
           </div>
 
+          {/* Admin Navigation Links */}
+          {isAdmin && (
+            <div className="flex flex-col space-y-2">
+              {[
+                ['/admin/reports', 'Analytics'],
+                ['/admin/session-monitor', 'Session Monitor'],
+              ].map(([to, label]) => (
+                <Link
+                  key={to}
+                  to={to}
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  className={`px-4 py-3 rounded-lg transition-all duration-200 hover:translate-x-2 ${
+                    isActive(to) ? 'bg-green-700' : ''
+                  }`}
+                  style={{ color: 'var(--white)' }}
+                >
+                  <span className="font-medium">{label}</span>
+                </Link>
+              ))}
+            </div>
+          )}
+
           {/* Main Navigation Links - Only show for students */}
           {!isAdmin && (
             <div className="flex flex-col space-y-2">
@@ -143,14 +165,14 @@ export const Navbar: React.FC = () => {
               </Link>
 
               <Link
-                to="/credit-store"
+                to="/rewards"
                 onClick={() => setIsMobileMenuOpen(false)}
                 className={`px-4 py-3 rounded-lg transition-all duration-200 hover:translate-x-2 ${
-                  isActive('/credit-store') ? 'bg-green-700' : ''
+                  isActive('/rewards') ? 'bg-green-700' : ''
                 }`}
                 style={{ color: 'var(--white)' }}
               >
-                <span className="font-medium">Credit Store</span>
+                <span className="font-medium">Rewards</span>
               </Link>
             </div>
           )}
@@ -220,9 +242,9 @@ export const Navbar: React.FC = () => {
               </button>
 
               {/* Logo */}
-              <Link to="/dashboard" className="flex items-center gap-6 transition-transform duration-200 hover:scale-105">
+              <Link to="/dashboard" className="flex items-center gap-6">
                 <img 
-                  src="/images/node.png" 
+                  src="/images/Node.png" 
                   alt="NEXUS Logo" 
                   className="w-16 h-16 object-contain"
                 />
@@ -250,16 +272,10 @@ export const Navbar: React.FC = () => {
                     User Reports
                   </Link>
                   <Link
-                    to="/admin/reports"
-                    className={`nav-link transition-transform duration-200 hover:scale-110 ${isActive('/admin/reports') ? 'nav-link-active' : ''}`}
+                    to="/admin/rewards"
+                    className={`nav-link transition-transform duration-200 hover:scale-110 ${isActive('/admin/rewards') ? 'nav-link-active' : ''}`}
                   >
-                    Analytics
-                  </Link>
-                  <Link
-                    to="/admin/session-monitor"
-                    className={`nav-link transition-transform duration-200 hover:scale-110 ${isActive('/admin/session-monitor') ? 'nav-link-active' : ''}`}
-                  >
-                    Session Monitor
+                    Rewards
                   </Link>
                 </>
               ) : (
@@ -272,10 +288,10 @@ export const Navbar: React.FC = () => {
                     Home
                   </Link>
                   <Link
-                    to="/browse"
-                    className={`nav-link transition-transform duration-200 hover:scale-110 ${isActive('/browse') ? 'nav-link-active' : ''}`}
+                    to="/learning"
+                    className={`nav-link transition-transform duration-200 hover:scale-110 ${isActive('/learning') ? 'nav-link-active' : ''}`}
                   >
-                    Browse
+                    AI Companion
                   </Link>
                   <Link
                     to="/messages"
@@ -307,7 +323,7 @@ export const Navbar: React.FC = () => {
 
             {/* User Menu - Right Side (Only for students) */}
             {!isAdmin && (
-              <div className="ml-auto">
+              <div className="ml-auto flex items-center gap-3">
                 <Link
                   to="/profile"
                   className="flex items-center space-x-3 text-sm font-medium transition-all duration-200 hover:scale-105"

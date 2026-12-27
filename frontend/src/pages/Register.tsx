@@ -22,13 +22,12 @@ export const Register: React.FC = () => {
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
     
-    // Auto-generate email when student ID is entered
+    // Keep the student ID numeric without changing the independently entered email.
     if (name === 'studentId') {
       const cleanedId = value.replace(/[^0-9]/g, ''); // Only allow digits
       setFormData(prev => ({
         ...prev,
-        studentId: cleanedId,
-        email: cleanedId ? `${cleanedId}@ub.ac.bw` : ''
+        studentId: cleanedId
       }));
     } else {
       setFormData(prev => ({
@@ -49,13 +48,6 @@ export const Register: React.FC = () => {
     const studentIdRegex = /^20[0-2][0-9]\d{5,6}$/;
     if (!studentIdRegex.test(formData.studentId)) {
       setError('Student ID must be 9 or 10 digits starting with a year from 2000-2029 (e.g., 202200358)');
-      return;
-    }
-    
-    // Validate email format
-    const expectedEmail = `${formData.studentId}@ub.ac.bw`;
-    if (formData.email !== expectedEmail) {
-      setError(`Email must be ${expectedEmail}`);
       return;
     }
     
@@ -133,7 +125,7 @@ export const Register: React.FC = () => {
           <div className="mb-8 text-center">
             <div className="flex justify-center mb-4">
               <img 
-                src="/images/node.png" 
+                src="/images/Node.png" 
                 alt="NEXUS Logo" 
                 className="w-16 h-16 object-contain"
               />
@@ -223,25 +215,24 @@ export const Register: React.FC = () => {
 
             <div>
               <label htmlFor="email" className="block text-sm font-medium mb-1 text-white">
-                University Email
+                Email Address
               </label>
               <input
                 id="email"
                 name="email"
                 type="email"
                 value={formData.email}
-                readOnly
-                className="w-full px-4 py-3 border rounded-xl focus:outline-none transition-colors placeholder-white placeholder-opacity-70 cursor-not-allowed"
+                onChange={handleChange}
+                className="w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2 transition-colors placeholder-white placeholder-opacity-70"
                 style={{
                   borderColor: 'rgba(255, 255, 255, 0.3)',
-                  background: 'rgba(255, 255, 255, 0.15)',
-                  color: 'white',
-                  opacity: 0.9
+                  background: 'rgba(255, 255, 255, 0.1)',
+                  color: 'white'
                 }}
-                placeholder="Enter Student ID first"
+                placeholder="you@example.com"
                 required
               />
-              <p className="text-xs text-white mt-1 opacity-80">Auto-generated from Student ID</p>
+              <p className="text-xs text-white mt-1 opacity-80">Use an email address you can access to verify your account.</p>
             </div>
 
             <div>

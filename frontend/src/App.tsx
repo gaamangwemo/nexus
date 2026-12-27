@@ -27,7 +27,10 @@ import { AdminProtectedRoute } from './components/AdminProtectedRoute';
 import { AdminReports } from './pages/AdminReports';
 import { AdminUserReports } from './pages/AdminUserReports';
 import AdminSessionMonitor from './pages/AdminSessionMonitor';
-import CreditStore from './pages/CreditStore';
+import Rewards from './pages/Rewards';
+import RedeemVoucher from './pages/RedeemVoucher';
+import AdminPerks from './pages/AdminPerks';
+import { LearningCompanion } from './pages/LearningCompanion';
 
 function App() {
   return (
@@ -41,6 +44,8 @@ function App() {
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
             <Route path="/forgot-password" element={<ForgotPassword />} />
+            {/* Partner shop staff redeem student vouchers here (shop PIN, no account) */}
+            <Route path="/redeem" element={<RedeemVoucher />} />
             
             {/* Semi-protected routes (requires token but may have special conditions) */}
             <Route path="/change-password" element={
@@ -55,6 +60,15 @@ function App() {
                 <div>
                   <Navbar />
                   <Dashboard />
+                </div>
+              </ProtectedRoute>
+            } />
+
+            <Route path="/learning" element={
+              <ProtectedRoute>
+                <div>
+                  <Navbar />
+                  <LearningCompanion />
                 </div>
               </ProtectedRoute>
             } />
@@ -191,14 +205,24 @@ function App() {
               </AdminProtectedRoute>
             } />
             
-            <Route path="/credit-store" element={
+            <Route path="/admin/rewards" element={
+              <AdminProtectedRoute>
+                <div>
+                  <Navbar />
+                  <AdminPerks />
+                </div>
+              </AdminProtectedRoute>
+            } />
+            
+            <Route path="/rewards" element={
               <ProtectedRoute>
                 <div>
                   <Navbar />
-                  <CreditStore />
+                  <Rewards />
                 </div>
               </ProtectedRoute>
             } />
+            
             
             <Route path="/user/:userId" element={<ProtectedRoute><div><Navbar /><UserProfile /></div></ProtectedRoute>} />
             {/* Redirect unknown routes to login */}

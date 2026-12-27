@@ -7,7 +7,7 @@ const router = express.Router();
 // Get all available skills
 router.get('/', async (req, res) => {
   try {
-    const { category, search } = req.query;
+    const { category, search, skill_type } = req.query;
     let queryText = `
       SELECT 
         s.*,
@@ -25,6 +25,11 @@ router.get('/', async (req, res) => {
     if (category) {
       queryText += ` AND s.category = $${params.length + 1}`;
       params.push(category);
+    }
+
+    if (skill_type) {
+      queryText += ` AND COALESCE(s.skill_type, 'offer') = $${params.length + 1}`;
+      params.push(skill_type);
     }
     
     if (search) {
@@ -248,6 +253,30 @@ router.delete('/:id', authenticateToken, async (req, res) => {
   } catch (error) {
     console.error('Error deleting skill:', error);
     res.status(500).json({ error: 'Failed to delete skill' });
+  }
+});
+
+// Semantic skill search — ranks published offers against a free-text skill + goal.
+// Replaces the client-side keyword/synonym ranking the Learning Companion used.
+router.get('/semantic-search', authenticateToken, async (req, res) => {
+  try {
+    const skill = String(req.query.skill || '').trim();
+    const goal = String(req.query.goal || '').trim();
+    const limit = Math.min(Math.max(Number(req.query.limit) || 6, 1), 20);
+
+    if (!skill) {
+      return res.status(400).json({ error: 'A skill query is required' });
+    }
+
+    // The goal sharpens the query but must not swamp the subject, so the skill
+    // stays first.
+    const queryText = [skill, goal].filter(Boolean).join('. ');
+    const { semantic, results } = await GraphService.searchSkillCards(queryText, req.user.id, limit);
+
+    res.json({ query: queryText, semantic, results });
+  } catch (error) {
+    console.error('Error searching skill cards:', error);
+    res.status(500).json({ error: 'Failed to search skill offers', details: error.message });
   }
 });
 

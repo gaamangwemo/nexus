@@ -58,9 +58,7 @@ const registerValidation = [
     .withMessage('Student ID must be 9 or 10 digits starting with a year from 2000-2029 (e.g., 202200358)'),
   body('email')
     .isEmail()
-    .withMessage('Please provide a valid email address')
-    .matches(/^\d{9,10}@ub\.ac\.bw$/)
-    .withMessage('Email must be in format: studentID@ub.ac.bw'),
+    .withMessage('Please provide a valid email address'),
   body('password')
     .isLength({ min: 8 })
     .withMessage('Password must be at least 8 characters long')
@@ -89,9 +87,7 @@ const registerValidation = [
 const loginValidation = [
   body('email')
     .isEmail()
-    .withMessage('Please provide a valid email address')
-    .matches(/^\d{9,10}@ub\.ac\.bw$/)
-    .withMessage('Only University of Botswana student emails are allowed'),
+    .withMessage('Please provide a valid email address'),
   body('password')
     .notEmpty()
     .withMessage('Password is required')
@@ -119,14 +115,6 @@ router.post('/register', otpLimiter, registerValidation, async (req, res) => {
       degreeProgram,
       yearOfStudy
     } = req.body;
-
-    // Cross-field validation: Ensure email matches student ID
-    const expectedEmail = `${studentId}@ub.ac.bw`;
-    if (email !== expectedEmail) {
-      return res.status(400).json({
-        message: `Email must match student ID format: ${expectedEmail}`
-      });
-    }
 
     // Check if verified user already exists
     const existingUserByEmail = await User.findByEmail(email);
@@ -251,7 +239,7 @@ router.post('/verify-email', authLimiter, [
     const verifiedUser = await User.findByEmail(email);
 
     // Create welcome deposit transaction and update user credits
-    const WELCOME_CREDITS = 10;
+    const WELCOME_CREDITS = 12;
     try {
       const { getClient } = require('../config/database');
       const welcomeClient = await getClient();
@@ -263,7 +251,7 @@ router.post('/verify-email', authLimiter, [
           `INSERT INTO transactions 
             (from_user_id, to_user_id, credits, transaction_type, description, exchange_request_id)
            VALUES (NULL, $1, $2, $3, $4, NULL)`,
-          [verifiedUser.id, WELCOME_CREDITS, 'welcome_bonus', 'Welcome deposit — Initial 10 credits']
+          [verifiedUser.id, WELCOME_CREDITS, 'welcome_bonus', 'Welcome deposit — Initial 12 credits']
         );
 
         // Update user's time_credits (atomic with the transaction record above)
@@ -548,7 +536,7 @@ router.get('/me', authenticateToken, async (req, res) => {
 });
 
 // Logout endpoint
-router.post('/logout', authenticateToken, (req, res) => {
+router.post('/logout', (req, res) => {
   res.clearCookie('auth_token', {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
@@ -741,7 +729,22 @@ router.get('/reviews', authenticateToken, async (req, res) => {
 });
 
 // Upload profile picture
-router.post('/upload-profile-picture', authenticateToken, uploadProfilePicture.single('profilePicture'), async (req, res) => {
+router.post('/upload-profile-picture', authenticateToken, (req, res, next) => {
+  uploadProfilePicture.single('profilePicture')(req, res, (error) => {
+    if (!error) {
+      return next();
+    }
+
+    if (
+      error.code === 'LIMIT_FILE_SIZE' ||
+      error.message === 'Only image files are allowed (jpeg, jpg, png, gif, webp)'
+    ) {
+      return res.status(400).json({ message: error.message });
+    }
+
+    return next(error);
+  });
+}, async (req, res) => {
   try {
     if (!req.file) {
       return res.status(400).json({ message: 'No file uploaded' });
@@ -802,8 +805,6 @@ router.post('/forgot-password', [
   body('email')
     .isEmail()
     .withMessage('Please provide a valid email address')
-    .matches(/^\d{9,10}@ub\.ac\.bw$/)
-    .withMessage('Only University of Botswana student emails are allowed')
 ], async (req, res) => {
   try {
     const errors = validationResult(req);
@@ -863,8 +864,7 @@ router.post('/forgot-password', [
 router.post('/verify-reset-code', [
   body('email')
     .isEmail()
-    .matches(/^\d{9,10}@ub\.ac\.bw$/)
-    .withMessage('Only University of Botswana student emails are allowed'),
+    .withMessage('Please provide a valid email address'),
   body('code')
     .isLength({ min: 6, max: 6 })
     .isNumeric()
@@ -899,9 +899,7 @@ router.post('/verify-reset-code', [
 router.post('/reset-password', [
   body('email')
     .isEmail()
-    .withMessage('Please provide a valid email address')
-    .matches(/^\d{9,10}@ub\.ac\.bw$/)
-    .withMessage('Only University of Botswana student emails are allowed'),
+    .withMessage('Please provide a valid email address'),
   body('code')
     .isLength({ min: 6, max: 6 })
     .isNumeric()

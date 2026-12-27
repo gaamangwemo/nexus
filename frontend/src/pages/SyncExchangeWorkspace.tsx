@@ -393,12 +393,12 @@ export default function SyncExchangeWorkspace() {
         {/* Header */}
         <div className="flex items-start justify-between mb-6">
           <div>
-            <button onClick={() => navigate('/matches')} className="flex items-center gap-1 text-sm mb-2" style={{ color: 'var(--green-700)' }}>
+            <button onClick={() => navigate('/matches')} className="flex items-center gap-1 text-sm mb-2" style={{ color: 'var(--gray-600)' }}>
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
               Back to Matches
             </button>
             <div className="flex items-center gap-3 flex-wrap">
-              <span className="text-xs font-bold px-2.5 py-1 rounded-full" style={{ background: 'var(--green-100)', color: 'var(--green-800)' }}>SYNC • CREDIT FREE</span>
+              <span className="text-xs font-bold px-2.5 py-1 rounded-full" style={{ background: 'var(--gray-100)', color: 'var(--gray-700)' }}>SYNC • CREDIT FREE</span>
               <h1 className="text-2xl font-bold" style={{ color: 'var(--gray-900)' }}>
                 {cycle.cycle_length}-Person Exchange Cycle
               </h1>
@@ -915,4 +915,3 @@ export default function SyncExchangeWorkspace() {
     </div>
   );
 }
-

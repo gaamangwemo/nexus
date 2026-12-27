@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../components/Toast';
@@ -15,6 +15,8 @@ interface Exchange {
   message: string;
   total_credits: number | string;  // Database returns NUMERIC as string
   escrow_credits: number | string; // Database returns NUMERIC as string
+  refunded_credits?: number | string;       // Escrow refunded to learner by an admin
+  admin_released_credits?: number | string; // Escrow released to instructor by an admin
   session_count: number;
   skill_title: string;
   skill_description: string;
@@ -35,8 +37,6 @@ interface Session {
   scheduled_at: string;
   duration_minutes: number;
   credit_share: number;
-  verification_code: string;
-  code_attempts: number;
   mentor_confirmed: boolean;
   mentor_confirmed_at: string;
   learner_confirmed: boolean;
@@ -67,17 +67,10 @@ export default function ExchangeWorkspace() {
   const [reviewComment, setReviewComment] = useState('');
   const [submittingReview, setSubmittingReview] = useState(false);
 
-  useEffect(() => {
-    if (!user) {
-      navigate('/login');
-      return;
-    }
-    fetchExchangeData();
-  }, [exchangeId, user]);
-
-  const fetchExchangeData = async () => {
+  // silent = background refresh (no full-page spinner)
+  const fetchExchangeData = useCallback(async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const token = localStorage.getItem('token');
       
       const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
@@ -119,11 +112,38 @@ export default function ExchangeWorkspace() {
       
     } catch (err) {
       console.error('Error fetching exchange data:', err);
-      showError('Failed to load exchange workspace');
+      if (!silent) showError('Failed to load exchange workspace');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
-  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [exchangeId]);
+
+  useEffect(() => {
+    if (!user) {
+      navigate('/login');
+      return;
+    }
+    fetchExchangeData();
+  }, [exchangeId, user, fetchExchangeData]);
+
+  // Keep the workspace in sync with changes made elsewhere (e.g. an admin
+  // terminating the exchange or resolving escrow): refresh when the tab
+  // regains focus and poll periodically while it is visible.
+  useEffect(() => {
+    if (!user) return;
+    const refresh = () => {
+      if (document.visibilityState === 'visible') fetchExchangeData(true);
+    };
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    const interval = window.setInterval(refresh, 15000);
+    return () => {
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+      window.clearInterval(interval);
+    };
+  }, [user, fetchExchangeData]);
 
   if (loading) {
     return (
@@ -193,7 +213,12 @@ export default function ExchangeWorkspace() {
   const escrowCredits = typeof exchange.escrow_credits === 'number'
     ? exchange.escrow_credits
     : parseFloat(exchange.escrow_credits) || 0;
-  const creditsReleased = totalCredits - escrowCredits;
+  const refundedCredits = parseFloat(String(exchange.refunded_credits ?? 0)) || 0;
+  const adminReleasedCredits = parseFloat(String(exchange.admin_released_credits ?? 0)) || 0;
+  // Credits that actually went to the instructor (session payments + any
+  // admin release). Refunds to the learner are NOT "released".
+  const creditsReleased = Math.max(0, totalCredits - escrowCredits - refundedCredits);
+  const isTerminated = exchange.status === 'terminated';
   const progressPercentage = totalCredits > 0 ? (creditsReleased / totalCredits) * 100 : 0;
   
   // Calculate completed sessions
@@ -206,7 +231,7 @@ export default function ExchangeWorkspace() {
   return (
     <div className="min-h-screen" style={{ background: 'var(--green-50)' }}>
       {/* Admin Termination Banner */}
-      {exchange.status === 'terminated' && (
+      {isTerminated && (
         <div
           className="w-full"
           style={{ background: '#fee2e2', borderBottom: '1px solid #fca5a5' }}
@@ -218,7 +243,10 @@ export default function ExchangeWorkspace() {
                 Exchange terminated
               </div>
               <div className="text-sm" style={{ color: '#7f1d1d' }}>
-                This exchange was terminated by NEXUS administration. No further sessions can be scheduled. Any escrow will be resolved by an administrator.
+                This exchange was terminated by NEXUS administration. No further sessions can be scheduled or confirmed.{' '}
+                {refundedCredits > 0 && `${refundedCredits.toFixed(2)} escrow credits were refunded to the learner. `}
+                {adminReleasedCredits > 0 && `${adminReleasedCredits.toFixed(2)} escrow credits were released to the instructor. `}
+                {escrowCredits > 0 && `${escrowCredits.toFixed(2)} credits remain in escrow pending administrator resolution.`}
               </div>
             </div>
           </div>
@@ -236,12 +264,15 @@ export default function ExchangeWorkspace() {
               </h1>
               <p className="text-lg" style={{ color: 'var(--gray-600)' }}>
                 {exchange.skill_title} with {partnerName}
+                <span className="text-sm ml-2" style={{ color: 'var(--gray-400)' }}>
+                  Exchange #{exchange.id} · started {new Date(exchange.created_at).toLocaleDateString()}
+                </span>
               </p>
             </div>
             <span 
               className="text-sm font-semibold"
               style={{
-                color: 'var(--gray-900)'
+                color: isTerminated ? '#991b1b' : 'var(--gray-900)'
               }}
             >
               {exchange.status.charAt(0).toUpperCase() + exchange.status.slice(1)}
@@ -287,6 +318,11 @@ export default function ExchangeWorkspace() {
               <div className="text-3xl font-bold" style={{ color: '#10B981' }}>
                 {creditsReleased.toFixed(1)}
               </div>
+              {refundedCredits > 0 && (
+                <div className="text-xs mt-1" style={{ color: '#991b1b' }}>
+                  {refundedCredits.toFixed(1)} refunded to learner
+                </div>
+              )}
             </div>
           </div>
 
@@ -447,7 +483,7 @@ export default function ExchangeWorkspace() {
                     session={session}
                     isMentor={isMentor}
                     isLearner={isLearner}
-                    onUpdate={fetchExchangeData}
+                    onUpdate={() => fetchExchangeData(true)}
                   />
                 ))
               )}

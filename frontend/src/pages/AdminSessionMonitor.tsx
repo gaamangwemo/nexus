@@ -39,19 +39,26 @@ function formatDt(dt: string | null) {
   });
 }
 
+// Plain text; short sessions are already flagged on the row itself
 function DurationBadge({ actual, planned }: { actual: number | null; planned: number | null }) {
-  if (actual === null) return <span className="text-xs text-gray-400">—</span>;
-  const flagged = planned !== null && actual < planned * 0.5;
+  if (actual === null) return <span className="text-sm text-gray-400">—</span>;
   return (
-    <span className={`inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full ${
-      flagged ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'
-    }`}>
-      {flagged && <AlertTriangle className="w-3 h-3" />}
+    <span className="text-sm" style={{ color: 'var(--gray-900)' }}>
       {actual} min
-      {planned && <span className="font-normal opacity-60">/ {planned}</span>}
+      {planned && <span style={{ color: 'var(--gray-500)' }}> / {planned}</span>}
     </span>
   );
 }
+
+// Same neutral "ledger card" badge used across the app
+const STATUS_BADGE_STYLE: React.CSSProperties = {
+  background: 'var(--gray-100)',
+  border: '1px solid var(--gray-300)',
+  borderRadius: 'var(--radius-lg)',
+  boxShadow: 'var(--shadow-sm)',
+  color: 'var(--gray-500)',
+  letterSpacing: '0.05em',
+};
 
 function JoinStatus({ joinedAt, label }: { joinedAt: string | null; label: string }) {
   return (
@@ -244,12 +251,8 @@ export default function AdminSessionMonitor() {
                       )}
                     </div>
                     <div className="text-right">
-                      <span className={`inline-block px-2.5 py-1 rounded-full text-xs font-semibold ${
-                        row.status === 'completed' ? 'bg-green-100 text-green-700' :
-                        row.status === 'cancelled' ? 'bg-red-100 text-red-700' :
-                        'bg-gray-100 text-gray-600'
-                      }`}>
-                        {row.status}
+                      <span className="inline-block px-3 py-1 text-xs font-medium uppercase tracking-wider" style={STATUS_BADGE_STYLE}>
+                        {row.status.replace('_', ' ')}
                       </span>
                     </div>
                   </div>

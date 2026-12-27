@@ -4,6 +4,40 @@ const { query } = require('./database');
 // Each entry must be safe to run repeatedly (use IF NOT EXISTS / IF EXISTS).
 const migrations = [
   {
+    name: 'add_is_suspended_to_users',
+    sql: `
+      ALTER TABLE users
+        ADD COLUMN IF NOT EXISTS is_suspended BOOLEAN NOT NULL DEFAULT false;
+    `,
+  },
+  {
+    name: 'add_password_changed_at_to_users',
+    sql: `
+      ALTER TABLE users
+        ADD COLUMN IF NOT EXISTS password_changed_at TIMESTAMP WITH TIME ZONE;
+    `,
+  },
+  {
+    name: 'add_last_active_at_to_users',
+    sql: `
+      ALTER TABLE users
+        ADD COLUMN IF NOT EXISTS last_active_at TIMESTAMP WITH TIME ZONE;
+    `,
+  },
+  {
+    name: 'create_user_skills_table',
+    sql: `
+      CREATE TABLE IF NOT EXISTS user_skills (
+        id SERIAL PRIMARY KEY,
+        user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        skill_name VARCHAR(200) NOT NULL,
+        proficiency_level VARCHAR(20) DEFAULT 'intermediate',
+        years_of_experience INTEGER,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );
+    `,
+  },
+  {
     name: 'add_meeting_ended_to_sync_exchange_sessions',
     sql: `
       ALTER TABLE sync_exchange_sessions
@@ -197,6 +231,179 @@ const migrations = [
       WHERE u.id = usa.user_id
         AND (u.total_rating IS DISTINCT FROM usa.avg_rating
              OR u.rating_count IS DISTINCT FROM usa.total_count);
+    `,
+  },
+  {
+    // escrow_credits was NUMERIC(6,2) while session payments (credit_share /
+    // transactions.credits) are NUMERIC(6,3). Every release rounded the
+    // remaining escrow to 2dp, so it drifted from the true balance
+    // (e.g. 2.00 - 0.133 - 0.133 stored as 1.74 instead of 1.734) and admin
+    // refunds/releases paid out the drifted figure. Widen to 3dp, then
+    // recompute escrow for open exchanges from the ledger.
+    name: 'escrow_credits_3dp_and_resync',
+    sql: `
+      DO $$
+      BEGIN
+        IF EXISTS (
+          SELECT 1 FROM information_schema.columns
+           WHERE table_name = 'exchange_requests'
+             AND column_name = 'escrow_credits'
+             AND numeric_scale < 3
+        ) THEN
+          ALTER TABLE exchange_requests ALTER COLUMN escrow_credits TYPE NUMERIC(6,3);
+        END IF;
+      END $$;
+
+      UPDATE exchange_requests er
+         SET escrow_credits = GREATEST(0, er.total_credits - COALESCE((
+               SELECT SUM(t.credits) FROM transactions t
+                WHERE t.exchange_request_id = er.id
+                  AND t.transaction_type IN ('session_payment', 'admin_refund', 'admin_release')
+             ), 0))
+       WHERE er.status IN ('accepted', 'in_progress')
+         AND er.escrow_credits IS DISTINCT FROM GREATEST(0, er.total_credits - COALESCE((
+               SELECT SUM(t.credits) FROM transactions t
+                WHERE t.exchange_request_id = er.id
+                  AND t.transaction_type IN ('session_payment', 'admin_refund', 'admin_release')
+             ), 0));
+    `,
+  },
+  {
+    // Teacher rewards: a Perk Shop where earned teaching credits buy learning
+    // discounts, campus partner vouchers (coffee / bookstore) and event tickets.
+    name: 'create_teacher_rewards_tables',
+    sql: `
+      CREATE TABLE IF NOT EXISTS partners (
+        id SERIAL PRIMARY KEY,
+        name VARCHAR(150) NOT NULL,
+        partner_type VARCHAR(20) NOT NULL CHECK (partner_type IN ('coffee', 'bookstore')),
+        campus VARCHAR(150),
+        location VARCHAR(255),
+        redemption_pin_hash VARCHAR(255) NOT NULL,
+        is_active BOOLEAN NOT NULL DEFAULT true,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );
+
+      CREATE TABLE IF NOT EXISTS perk_offers (
+        id SERIAL PRIMARY KEY,
+        perk_type VARCHAR(30) NOT NULL CHECK (perk_type IN ('learning_discount', 'partner_voucher')),
+        partner_id INTEGER REFERENCES partners(id) ON DELETE CASCADE,
+        title VARCHAR(150) NOT NULL,
+        description TEXT,
+        credit_cost NUMERIC(6,2) NOT NULL CHECK (credit_cost > 0),
+        discount_percent INTEGER CHECK (discount_percent IN (25, 50)),
+        stock INTEGER CHECK (stock IS NULL OR stock >= 0),
+        valid_days INTEGER NOT NULL DEFAULT 30 CHECK (valid_days > 0),
+        is_active BOOLEAN NOT NULL DEFAULT true,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+        CHECK (
+          (perk_type = 'learning_discount' AND discount_percent IS NOT NULL AND partner_id IS NULL) OR
+          (perk_type = 'partner_voucher' AND partner_id IS NOT NULL AND discount_percent IS NULL)
+        )
+      );
+
+      CREATE TABLE IF NOT EXISTS user_perks (
+        id SERIAL PRIMARY KEY,
+        user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        offer_id INTEGER NOT NULL REFERENCES perk_offers(id) ON DELETE RESTRICT,
+        perk_type VARCHAR(30) NOT NULL,
+        code VARCHAR(20) UNIQUE NOT NULL,
+        status VARCHAR(20) NOT NULL DEFAULT 'available'
+          CHECK (status IN ('available', 'reserved', 'used', 'redeemed', 'expired')),
+        discount_percent INTEGER,
+        exchange_request_id INTEGER REFERENCES exchange_requests(id) ON DELETE SET NULL,
+        credits_paid NUMERIC(6,2) NOT NULL,
+        expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+        redeemed_at TIMESTAMP WITH TIME ZONE,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_user_perks_user_status ON user_perks(user_id, status);
+
+      CREATE TABLE IF NOT EXISTS events (
+        id SERIAL PRIMARY KEY,
+        title VARCHAR(200) NOT NULL,
+        description TEXT,
+        event_type VARCHAR(20) NOT NULL CHECK (event_type IN ('workshop', 'meetup', 'talk')),
+        starts_at TIMESTAMP WITH TIME ZONE NOT NULL,
+        location VARCHAR(255) NOT NULL,
+        capacity INTEGER NOT NULL CHECK (capacity > 0),
+        credit_cost NUMERIC(6,2) NOT NULL CHECK (credit_cost > 0),
+        is_active BOOLEAN NOT NULL DEFAULT true,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );
+
+      CREATE TABLE IF NOT EXISTS event_registrations (
+        id SERIAL PRIMARY KEY,
+        event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+        user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        ticket_code VARCHAR(20) UNIQUE NOT NULL,
+        status VARCHAR(20) NOT NULL DEFAULT 'registered'
+          CHECK (status IN ('registered', 'attended', 'cancelled')),
+        credits_paid NUMERIC(6,2) NOT NULL,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+        checked_in_at TIMESTAMP WITH TIME ZONE
+      );
+      CREATE INDEX IF NOT EXISTS idx_event_registrations_event ON event_registrations(event_id, status);
+      -- One live ticket per user per event (a cancelled ticket can be re-bought)
+      CREATE UNIQUE INDEX IF NOT EXISTS uniq_event_registration_live
+        ON event_registrations(event_id, user_id) WHERE status <> 'cancelled';
+
+      ALTER TABLE exchange_requests
+        ADD COLUMN IF NOT EXISTS discount_perk_id INTEGER REFERENCES user_perks(id) ON DELETE SET NULL,
+        ADD COLUMN IF NOT EXISTS discount_credits NUMERIC(6,3) NOT NULL DEFAULT 0;
+    `,
+  },
+  {
+    // Partner logos and event banners for the Perk Shop (compressed data URLs,
+    // served through /api/perks/images with long-lived caching).
+    name: 'add_reward_images',
+    sql: `
+      ALTER TABLE partners
+        ADD COLUMN IF NOT EXISTS logo_image TEXT,
+        ADD COLUMN IF NOT EXISTS image_updated_at TIMESTAMP WITH TIME ZONE;
+      ALTER TABLE events
+        ADD COLUMN IF NOT EXISTS banner_image TEXT,
+        ADD COLUMN IF NOT EXISTS image_updated_at TIMESTAMP WITH TIME ZONE;
+    `,
+  },
+  {
+    // Semantic skill matching. Vectors live as JSONB rather than pgvector: at
+    // single-university scale an in-memory cosine pass is sub-millisecond, and
+    // this avoids depending on a database extension the host may not provide.
+    // Cache rows are keyed by the hash of normalised text, so a phrase is
+    // embedded once ever; `model` is part of every read so switching models
+    // cannot silently compare vectors of different dimensions.
+    name: 'create_embedding_cache',
+    sql: `
+      CREATE TABLE IF NOT EXISTS embedding_cache (
+        text_hash  TEXT PRIMARY KEY,
+        normalized TEXT NOT NULL,
+        vector     JSONB NOT NULL,
+        dims       INTEGER NOT NULL,
+        model      VARCHAR(64) NOT NULL,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_embedding_cache_model ON embedding_cache(model);
+
+      ALTER TABLE skills
+        ADD COLUMN IF NOT EXISTS embedding_hash TEXT,
+        ADD COLUMN IF NOT EXISTS embedding_updated_at TIMESTAMP WITH TIME ZONE;
+    `,
+  },
+  {
+    name: 'remove_learning_discounts_from_perk_shop',
+    sql: `
+      UPDATE exchange_requests
+         SET discount_perk_id = NULL,
+             discount_credits = 0
+       WHERE discount_perk_id IS NOT NULL;
+
+      DELETE FROM user_perks
+       WHERE perk_type = 'learning_discount';
+
+      DELETE FROM perk_offers
+       WHERE perk_type = 'learning_discount';
     `,
   },
 ];

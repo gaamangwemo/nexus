@@ -1,4 +1,5 @@
 const express = require('express');
+const http = require('http');
 const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
@@ -10,9 +11,12 @@ const { pool, query } = require('./config/database');
 const { runStartupMigrations } = require('./config/migrations');
 const { startScheduledJobs } = require('./jobs/matchingJobs');
 const { authenticateToken } = require('./middleware/auth');
+const { Server } = require('socket.io');
+const { initializePresence } = require('./services/PresenceService');
 require('dotenv').config();
 
 const app = express();
+const httpServer = http.createServer(app);
 const PORT = process.env.PORT || 5000;
 
 // Security middleware
@@ -44,6 +48,20 @@ if (process.env.FRONTEND_URL) {
   allowedOrigins.push(process.env.FRONTEND_URL);
 }
 
+const io = new Server(httpServer, {
+  cors: {
+    origin: function(origin, callback) {
+      if (!origin || allowedOrigins.includes(origin) || origin.includes('vercel.app')) {
+        return callback(null, true);
+      }
+      callback(new Error('Not allowed by CORS'));
+    },
+    credentials: true,
+    methods: ['GET', 'POST']
+  }
+});
+initializePresence(io);
+
 app.use(cors({
   origin: function(origin, callback) {
     // Allow requests with no origin (mobile apps, curl, etc.)
@@ -59,9 +77,6 @@ app.use(cors({
   preflightContinue: false,
   optionsSuccessStatus: 200
 }));
-
-// Stripe webhook must receive raw body — register before json middleware
-app.use('/api/payments/webhook', express.raw({ type: 'application/json' }));
 
 // Body parsing middleware - 1MB limit for JSON (file uploads use multipart)
 app.use(express.json({ limit: '1mb' }));
@@ -131,12 +146,38 @@ app.get('/uploads/transcripts/:filename', authenticateToken, async (req, res) =>
 });
 
 // Health check endpoint (BEFORE logging to ensure it works)
+// Liveness: is the process up and serving HTTP? Deliberately does not touch the
+// database, so a DB outage cannot get the container restarted.
 app.get('/api/health', (req, res) => {
   res.json({ 
     status: 'OK', 
     message: 'NEXUS API is running',
     timestamp: new Date().toISOString()
   });
+});
+
+// Readiness: can the API actually serve traffic? Verifies the PostgreSQL pool
+// answers a query. Returns 503 so load balancers / Railway can pull the
+// instance out of rotation instead of routing requests that will fail.
+app.get('/api/health/ready', async (req, res) => {
+  const startedAt = Date.now();
+  try {
+    await query('SELECT 1');
+    res.json({
+      status: 'OK',
+      database: 'up',
+      latencyMs: Date.now() - startedAt,
+      timestamp: new Date().toISOString()
+    });
+  } catch (error) {
+    console.error('Readiness check failed:', error.message);
+    res.status(503).json({
+      status: 'UNAVAILABLE',
+      database: 'down',
+      latencyMs: Date.now() - startedAt,
+      timestamp: new Date().toISOString()
+    });
+  }
 });
 
 // Logging middleware
@@ -157,7 +198,7 @@ const routes = [
   { path: '/api/transactions', module: './routes/transactions', name: 'transactions' },
   { path: '/api/reports', module: './routes/reports', name: 'reports' },
   { path: '/api/sync-exchanges', module: './routes/syncExchanges', name: 'sync-exchanges' },
-  { path: '/api/payments', module: './routes/payments', name: 'payments' },
+  { path: '/api/perks', module: './routes/perks', name: 'perks' },
   { path: '/api/admin', module: './routes/admin', name: 'admin' }
 ];
 
@@ -187,15 +228,20 @@ app.use((req, res) => {
   res.status(404).json({ message: 'Route not found' });
 });
 
-app.listen(PORT, async () => {
-  console.log(`NEXUS API server running on port ${PORT}`);
-  console.log(`Health check: http://localhost:${PORT}/api/health`);
-
-  // Apply idempotent schema migrations before background jobs run
+const startServer = async () => {
+  // Apply schema migrations before accepting API and presence connections.
   await runStartupMigrations();
 
-  // Start background matching cron jobs
-  startScheduledJobs();
+  httpServer.listen(PORT, () => {
+    console.log(`NEXUS API server running on port ${PORT}`);
+    console.log(`Health check: http://localhost:${PORT}/api/health`);
+    startScheduledJobs();
+  });
+};
+
+startServer().catch((error) => {
+  console.error('Failed to start NEXUS API server:', error);
+  process.exitCode = 1;
 });
 
 module.exports = app;

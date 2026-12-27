@@ -26,6 +26,9 @@ const MatchingService = {
       creditsRequired: Number(candidate.credits_required || 0),
       timeCommitmentHours: Number(candidate.time_commitment_hours || 0),
       timeCommitmentPeriod: candidate.time_commitment_period || null,
+      // 0-100 cosine similarity when semantic matching produced this candidate.
+      // Null on the text fallback, which has no comparable score.
+      matchSimilarity: candidate.match_similarity ?? null,
       score,
     }));
 

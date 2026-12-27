@@ -6,6 +6,7 @@ const { generateToken } = require('../middleware/auth');
 const { authenticateAdmin } = require('../middleware/adminAuth');
 const Admin = require('../models/Admin');
 const Report = require('../models/Report');
+const PerkService = require('../services/PerkService');
 const fs = require('fs');
 const path = require('path');
 const { generateAsyncMatchesForAllUsers, detectCyclesForAllUsers, runAllMatchingJobs } = require('../jobs/matchingJobs');
@@ -850,8 +851,9 @@ router.get('/analytics/sessions', authenticateAdmin, async (req, res) => {
     }
     
     const asyncResult = await pool.query(
-      `SELECT 
+      `SELECT
         er.id as exchange_id,
+        er.created_at as exchange_created_at,
         s.title as skill_title,
         'async' as session_type,
         COALESCE(s.credits_required, 
@@ -1252,7 +1254,27 @@ router.post('/sessions/:exchangeId/resolve-escrow', authenticateAdmin, async (re
     }
 
     const exchange = exchangeResult.rows[0];
-    const escrowAmount = parseFloat(exchange.escrow_credits);
+
+    // Only the UNUSED balance is transferred: total cost minus what has
+    // already been paid out for completed sessions (and any earlier admin
+    // transfer). Derived from the ledger rather than the stored
+    // escrow_credits, which historically drifted due to 2dp rounding.
+    const ledgerResult = await client.query(
+      `SELECT COALESCE(SUM(credits), 0) AS paid_out
+         FROM transactions
+        WHERE exchange_request_id = $1
+          AND transaction_type IN ('session_payment', 'admin_refund', 'admin_release')`,
+      [exchangeId]
+    );
+    const totalCredits = parseFloat(exchange.total_credits) || 0;
+    const paidOut = parseFloat(ledgerResult.rows[0].paid_out) || 0;
+    const escrowAmount = Math.max(
+      0,
+      Math.min(
+        Math.round((totalCredits - paidOut) * 1000) / 1000,
+        parseFloat(exchange.escrow_credits) || 0
+      )
+    );
 
     if (!escrowAmount || escrowAmount <= 0) {
       await client.query('ROLLBACK');
@@ -1263,10 +1285,16 @@ router.post('/sessions/:exchangeId/resolve-escrow', authenticateAdmin, async (re
       ? exchange.requester_id
       : exchange.instructor_id;
 
+    // With a learning discount, part of escrow was funded by the platform, so
+    // a learner refund only returns the learner's own proportional share.
+    const creditedAmount = recipient === 'learner'
+      ? PerkService.learnerRefundShare(exchange, escrowAmount)
+      : escrowAmount;
+
     // Credit the recipient's wallet
     await client.query(
       'UPDATE users SET time_credits = time_credits + $1 WHERE id = $2',
-      [escrowAmount, recipientUserId]
+      [creditedAmount, recipientUserId]
     );
 
     // Clear escrow and close the exchange. Use 'terminated' (admin-driven
@@ -1290,7 +1318,7 @@ router.post('/sessions/:exchangeId/resolve-escrow', authenticateAdmin, async (re
 
     const transactionType = recipient === 'learner' ? 'admin_refund' : 'admin_release';
     const trimmedReason = (reason || '').toString().trim().slice(0, 200);
-    const description = `Admin ${adminUsername} transferred ${escrowAmount.toFixed(3)} escrow credits to ${recipient} for "${exchange.skill_title || 'exchange'}"` +
+    const description = `Admin ${adminUsername} transferred ${creditedAmount.toFixed(3)} escrow credits to ${recipient} for "${exchange.skill_title || 'exchange'}"` +
       (trimmedReason ? ` — Reason: ${trimmedReason}` : '');
 
     // Record the ledger entry. from_user_id is NULL because the credits come
@@ -1301,7 +1329,7 @@ router.post('/sessions/:exchangeId/resolve-escrow', authenticateAdmin, async (re
       `INSERT INTO transactions
          (exchange_request_id, from_user_id, to_user_id, credits, transaction_type, description)
        VALUES ($1, NULL, $2, $3, $4, $5)`,
-      [exchangeId, recipientUserId, escrowAmount, transactionType, description]
+      [exchangeId, recipientUserId, creditedAmount, transactionType, description]
     );
 
     // Post a system message to both participants so the workspace chat
@@ -1310,7 +1338,7 @@ router.post('/sessions/:exchangeId/resolve-escrow', authenticateAdmin, async (re
     const recipientLabel = recipient === 'learner' ? 'the learner (refund)' : 'the instructor (release)';
     const systemMessage =
       `⚠️ This exchange has been closed by NEXUS administration (admin: ${adminUsername}). ` +
-      `${escrowAmount.toFixed(2)} escrow credits were transferred to ${recipientLabel}.` +
+      `${creditedAmount.toFixed(2)} escrow credits were transferred to ${recipientLabel}.` +
       (trimmedReason ? ` Reason: ${trimmedReason}.` : '');
 
     await client.query(
@@ -1325,7 +1353,7 @@ router.post('/sessions/:exchangeId/resolve-escrow', authenticateAdmin, async (re
       message: `Escrow transferred to ${recipient}`,
       exchangeId,
       recipient,
-      credits: escrowAmount,
+      credits: creditedAmount,
       transactionType
     });
   } catch (error) {
@@ -1371,6 +1399,10 @@ router.post('/sessions/:exchangeId/terminate', authenticateAdmin, async (req, re
     if (['terminated', 'completed', 'declined', 'cancelled'].includes(current.status)) {
       await client.query('ROLLBACK');
       return res.status(400).json({ message: `Exchange already ${current.status}` });
+    }
+
+    if (current.status === 'pending') {
+      await PerkService.releaseReservedDiscount(client, exchangeId);
     }
 
     await client.query(

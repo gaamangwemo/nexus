@@ -32,13 +32,30 @@ class Report {
         reviewer.username as reviewer_name,
         ex.id as exchange_id,
         s.title as skill_offered_title,
-        NULL as skill_requested_title
+        NULL as skill_requested_title,
+        ex.status as exchange_status,
+        ex.total_credits as exchange_total_credits,
+        ex.escrow_credits as exchange_escrow_credits,
+        ex.session_count as exchange_session_count,
+        ex.created_at as exchange_created_at,
+        ex_req.first_name || ' ' || ex_req.last_name as exchange_learner_name,
+        ex_ins.first_name || ' ' || ex_ins.last_name as exchange_instructor_name,
+        (SELECT COUNT(*) FROM exchange_sessions es
+          WHERE es.exchange_request_id = ex.id AND es.status = 'completed') as exchange_completed_sessions,
+        (SELECT COALESCE(SUM(t.credits), 0) FROM transactions t
+          WHERE t.exchange_request_id = ex.id
+            AND t.transaction_type IN ('session_payment', 'admin_release')) as exchange_paid_to_instructor,
+        (SELECT COALESCE(SUM(t.credits), 0) FROM transactions t
+          WHERE t.exchange_request_id = ex.id
+            AND t.transaction_type = 'admin_refund') as exchange_refunded_to_learner
       FROM reports r
       JOIN users reporter ON r.reporter_id = reporter.id
       JOIN users reported ON r.reported_user_id = reported.id
       LEFT JOIN admins reviewer ON r.reviewed_by = reviewer.id
       LEFT JOIN exchange_requests ex ON r.exchange_id = ex.id
       LEFT JOIN skills s ON ex.skill_id = s.id
+      LEFT JOIN users ex_req ON ex.requester_id = ex_req.id
+      LEFT JOIN users ex_ins ON ex.instructor_id = ex_ins.id
       ORDER BY 
         CASE r.status
           WHEN 'pending' THEN 1
@@ -62,11 +79,37 @@ class Report {
         r.*,
         reporter.first_name || ' ' || reporter.last_name as reporter_name,
         reporter.email as reporter_email,
+        reporter.student_id as reporter_student_id,
         reported.first_name || ' ' || reported.last_name as reported_user_name,
-        reported.email as reported_user_email
+        reported.email as reported_user_email,
+        reported.student_id as reported_user_student_id,
+        reviewer.username as reviewer_name,
+        ex.id as exchange_id,
+        s.title as skill_offered_title,
+        NULL as skill_requested_title,
+        ex.status as exchange_status,
+        ex.total_credits as exchange_total_credits,
+        ex.escrow_credits as exchange_escrow_credits,
+        ex.session_count as exchange_session_count,
+        ex.created_at as exchange_created_at,
+        ex_req.first_name || ' ' || ex_req.last_name as exchange_learner_name,
+        ex_ins.first_name || ' ' || ex_ins.last_name as exchange_instructor_name,
+        (SELECT COUNT(*) FROM exchange_sessions es
+          WHERE es.exchange_request_id = ex.id AND es.status = 'completed') as exchange_completed_sessions,
+        (SELECT COALESCE(SUM(t.credits), 0) FROM transactions t
+          WHERE t.exchange_request_id = ex.id
+            AND t.transaction_type IN ('session_payment', 'admin_release')) as exchange_paid_to_instructor,
+        (SELECT COALESCE(SUM(t.credits), 0) FROM transactions t
+          WHERE t.exchange_request_id = ex.id
+            AND t.transaction_type = 'admin_refund') as exchange_refunded_to_learner
       FROM reports r
       JOIN users reporter ON r.reporter_id = reporter.id
       JOIN users reported ON r.reported_user_id = reported.id
+      LEFT JOIN admins reviewer ON r.reviewed_by = reviewer.id
+      LEFT JOIN exchange_requests ex ON r.exchange_id = ex.id
+      LEFT JOIN skills s ON ex.skill_id = s.id
+      LEFT JOIN users ex_req ON ex.requester_id = ex_req.id
+      LEFT JOIN users ex_ins ON ex.instructor_id = ex_ins.id
       WHERE r.status = $1
       ORDER BY r.created_at DESC
     `;

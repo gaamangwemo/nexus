@@ -1,6 +1,34 @@
 const jwt = require('jsonwebtoken');
 const { query } = require('../config/database');
 
+const authenticateSocketToken = async (token) => {
+  const decoded = jwt.verify(token, process.env.JWT_SECRET);
+  const result = await query(
+    `SELECT id, is_active, COALESCE(is_suspended, false) as is_suspended,
+            password_changed_at
+     FROM users WHERE id = $1`,
+    [decoded.userId]
+  );
+
+  if (result.rows.length === 0) {
+    throw new Error('User not found');
+  }
+
+  const user = result.rows[0];
+  if (!user.is_active || user.is_suspended) {
+    throw new Error('Account is unavailable');
+  }
+
+  if (user.password_changed_at) {
+    const tokenIssuedAt = decoded.iat * 1000;
+    if (new Date(user.password_changed_at).getTime() > tokenIssuedAt) {
+      throw new Error('Session expired');
+    }
+  }
+
+  return user;
+};
+
 // Middleware to verify JWT token
 const authenticateToken = async (req, res, next) => {
   try {
@@ -55,7 +83,7 @@ const authenticateToken = async (req, res, next) => {
       return res.status(403).json({ message: 'Invalid token' });
     }
     if (error.name === 'TokenExpiredError') {
-      return res.status(403).json({ message: 'Token expired' });
+      return res.status(401).json({ message: 'Token expired' });
     }
     console.error('Auth middleware error:', error);
     return res.status(500).json({ message: 'Authentication error' });
@@ -112,6 +140,7 @@ const refreshToken = async (req, res, next) => {
 
 module.exports = {
   authenticateToken,
+  authenticateSocketToken,
   checkResourceOwnership,
   generateToken,
   refreshToken

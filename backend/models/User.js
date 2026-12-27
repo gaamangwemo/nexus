@@ -97,6 +97,16 @@ class User {
       [userId, firstName, lastName, bio, degreeProgram, yearOfStudy, profilePictureUrl, skillsPossessing, skillsInterestedIn]
     );
 
+    // This path can rewrite both skill arrays, so the cached skill graph is
+    // stale immediately. (updateSkillsPossessing / updateSkillsInterestedIn
+    // already invalidate their own writes.)
+    if (skillsPossessing !== undefined || skillsInterestedIn !== undefined) {
+      try {
+        const GraphService = require('../services/GraphService');
+        GraphService.clearCache();
+      } catch (_) { /* non-fatal */ }
+    }
+
     return result.rows[0];
   }
 

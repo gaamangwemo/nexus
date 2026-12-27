@@ -7,8 +7,8 @@ NEXUS is an intelligent, non-monetary skill-exchange platform designed specifica
 ```
 Final Year Project/
 ├── frontend/          # React 19 + TypeScript + Vite + TailwindCSS (Vercel)
-├── backend/           # Node.js + Express 5 REST API (Railway)
-│   ├── config/        # DB pool, Stripe, startup migrations
+├── backend/           # Node.js + Express 5 REST API (Render)
+│   ├── config/        # DB pool, startup migrations
 │   ├── jobs/          # Cron-driven matching & cycle-detection jobs
 │   ├── middleware/    # auth, adminAuth, upload (Multer)
 │   ├── models/        # User, Exchange, ExchangeSession, OTP, Report, …
@@ -22,12 +22,11 @@ Final Year Project/
 
 - **Frontend**: React 19, TypeScript, Vite, TailwindCSS, MUI, Headless UI, Lucide Icons, emoji-mart
 - **Backend**: Node.js (≥18), Express 5, PostgreSQL (pg), JWT (httpOnly cookies)
-- **Payments**: Stripe (Credit Store) with webhook signature verification
 - **Email**: Resend.com (OTP verification, password reset emails)
 - **Video Meetings**: Jitsi (auto-generated anonymous rooms)
-- **File Storage**: Cloudinary (profile pictures) + local disk / Railway volume via Multer (academic transcripts)
+- **File Storage**: Cloudinary (profile pictures) + local disk via Multer (academic transcripts; use persistent storage in production)
 - **Scheduling**: node-cron (background matching jobs)
-- **Deployment**: Railway (backend + PostgreSQL), Vercel (frontend)
+- **Deployment**: Render (backend), PostgreSQL provider (database), Vercel (frontend)
 
 ## Core Features
 
@@ -68,10 +67,9 @@ Final Year Project/
 
 ### Credit System
 - **Time Banking**: Credit value based on skill category (2 or 3 credits)
-- **Credit Store**: Purchase credits via Stripe (P20/credit) with webhook confirmation
 - **Welcome Bonus**: New users receive 10 starting credits
 - **Escrow System**: Credits held securely during active exchanges
-- **Transaction History**: Complete audit trail of all credit movements (earned, spent, escrow, refunds, purchases)
+- **Transaction History**: Complete audit trail of all credit movements (earned, spent, escrow, refunds, perks)
 - **Balance Summary**: Total earned, total spent, and current balance
 
 ### Messaging & Communication
@@ -128,7 +126,7 @@ Final Year Project/
 
 ### Async Exchange Tables
 - `exchange_requests` — Exchange proposals with status, escrow tracking, session count, and credit amounts
-- `exchange_sessions` — Scheduled sessions with verification codes, join timestamps, duration tracking, and completion status
+- `exchange_sessions` — Scheduled sessions with join timestamps, duration tracking, and completion status
 - `exchange_reviews` — Post-exchange reviews (one per exchange, learner reviews instructor)
 
 ### Sync Exchange Tables
@@ -139,8 +137,6 @@ Final Year Project/
 
 ### Credit & Transaction Tables
 - `transactions` — All credit movements: escrow, release, refund, purchase, admin actions, welcome bonus
-- `credit_purchases` — Stripe payment records with session ID, credits purchased, and amount paid
-
 ### Communication Tables
 - `messages` — Conversation messages tied to exchange requests, supporting text and system messages
 - `notifications` — User notification tracking with type, related entity, and read status
@@ -158,7 +154,6 @@ Final Year Project/
 - Node.js (v18+)
 - PostgreSQL (v14+)
 - Resend.com account (for email)
-- Stripe account (for payments)
 - Cloudinary account (for profile picture storage)
 
 ### Installation
@@ -177,7 +172,7 @@ Final Year Project/
 
 3. **Environment Configuration**
    - Copy `.env.example` to `.env` in both `frontend/` and `backend/`
-   - Fill in your database URL, JWT secret, Resend API key, Stripe keys, and Cloudinary connection string (`CLOUDINARY_URL=cloudinary://<api_key>:<api_secret>@<cloud_name>`)
+   - Fill in your database URL, JWT secret, Resend API key, and Cloudinary connection string (`CLOUDINARY_URL=cloudinary://<api_key>:<api_secret>@<cloud_name>`)
 
 4. **Start Development**
    ```bash
@@ -200,8 +195,8 @@ Final Year Project/
 2. **Accept**: Instructor accepts the request, workspace and chat open
 3. **Schedule**: Instructor creates a session with date, duration, and Jitsi meeting link
 4. **Meet**: Both users join the meeting; join times are recorded
-5. **Confirm**: Instructor marks complete — verification code is revealed
-6. **Verify**: Learner enters the code to confirm attendance
+5. **Confirm**: Instructor marks the session complete in the workspace
+6. **Release**: Learner confirms and releases that session's credits from the exchange chat
 7. **Credits Released**: Fractional credits transfer from escrow to instructor
 8. **Repeat**: Steps 3–7 repeat for each session until all are completed
 9. **Review**: Learner rates and reviews the instructor
@@ -254,7 +249,7 @@ Final Year Project/
 - `POST /api/exchanges/:id/sessions` — Create session
 - `GET /api/exchanges/:id/sessions` — List sessions
 - `POST /api/exchanges/sessions/:id/confirm` — Mentor confirms complete
-- `POST /api/exchanges/sessions/:id/verify-code` — Learner verifies code
+- `POST /api/exchanges/sessions/:id/release` — Learner explicitly releases credits after instructor confirmation
 - `POST /api/exchanges/sessions/:id/join` — Record join time
 - `POST /api/exchanges/sessions/:id/rate` — Rate session
 - `DELETE /api/exchanges/sessions/:id` — Cancel session
@@ -295,14 +290,10 @@ Final Year Project/
 - `GET /api/matching/preferences` — Get matching preferences
 - `PUT /api/matching/preferences` — Update matching preferences
 
-### Credits & Payments
+### Credits
 - `GET /api/transactions` — Transaction history
 - `GET /api/transactions/balance` — Current credit balance
 - `GET /api/transactions/summary` — Earned, spent, and balance summary
-- `POST /api/payments/create-checkout-session` — Buy credits (Stripe)
-- `GET /api/payments/session/:id` — Verify purchase
-- `POST /api/payments/webhook` — Stripe webhook
-- `GET /api/payments/history` — Purchase history
 
 ### Reports
 - `POST /api/reports` — Submit a report
@@ -356,12 +347,65 @@ Final Year Project/
 
 ## Deployment
 
-- **Backend**: Deployed on Railway. Uses `Procfile` (`web: node server.js`) and `.railwayignore`. Configure all `backend/.env.example` variables (DB URL, JWT secret, Resend, Stripe, Cloudinary, `FRONTEND_URL`, `UPLOADS_DIR` for Railway volume).
-- **Frontend**: Deployed on Vercel from the `frontend/` directory. Set `VITE_API_URL` to the Railway backend URL in Vercel project env.
+- **Backend**: Create a Render Blueprint from the repository-root `render.yaml`. It deploys `backend/` with `npm ci` and `npm start`. Set `DATABASE_URL` to a PostgreSQL database and `FRONTEND_URL` to the Vercel site origin; Render generates `JWT_SECRET`.
+- **Frontend**: Deployed on Vercel from the `frontend/` directory. Set `VITE_API_URL` to `https://<render-service>.onrender.com/api` in Vercel project env.
 - **CORS**: `backend/server.js` allowlists `localhost:5173`, the Vercel production domain, and any `*.vercel.app` preview build. Add custom domains via the `FRONTEND_URL` env var.
-- **Stripe Webhook**: Point `/api/payments/webhook` at the Railway URL and register the signing secret as `STRIPE_WEBHOOK_SECRET`.
+- **Free-tier limits**: Render free services spin down when idle, and their local filesystem is ephemeral. Transcript uploads need persistent/object storage; configure Cloudinary for persistent profile pictures.
 - **Startup Migrations**: `config/migrations.js` runs idempotent schema migrations on every boot before the cron jobs start.
+
+## Local Development
+
+### Prerequisites
+
+- Node.js 18 or later
+- PostgreSQL running locally on port `5432`
+
+### Configure the backend
+
+Create `backend/.env` from `backend/.env.example`, then set the local database values and your PostgreSQL password:
+
+```env
+NODE_ENV=development
+PORT=5000
+FRONTEND_URL=http://localhost:5173
+DB_HOST=localhost
+DB_PORT=5432
+DB_NAME=nexus_db
+DB_USER=postgres
+DB_PASSWORD=your_local_postgres_password
+DATABASE_URL=
+JWT_SECRET=replace_with_a_long_random_local_secret
+```
+
+Leave `DATABASE_URL` empty for local development; when set, it takes precedence over the local `DB_*` settings. Keep `.env` files private and do not commit them. Resend credentials are only needed for email verification and password reset.
+
+### Create the database and start the app
+
+From the project root, install the database setup dependencies and initialize the schema with sample accounts:
+
+```powershell
+cd database
+npm ci
+npm run setup
+```
+
+Start the backend and frontend in separate terminals:
+
+```powershell
+cd backend
+npm ci
+npm run dev
+```
+
+```powershell
+cd frontend
+npm ci
+npm run dev
+```
+
+Open [http://localhost:5173](http://localhost:5173). The API health check is at [http://localhost:5000/api/health](http://localhost:5000/api/health).
+
+The sample accounts use emails such as `202200001@ub.ac.bw` and the password `password`. These credentials are for local development only; change or remove them before using a non-local environment.
 
 ## License
 This project is part of a BSc Computer Science Final Year Project at the University of Botswana.
-

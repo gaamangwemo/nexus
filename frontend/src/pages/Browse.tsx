@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Search, Filter } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import ProfilePicture from '../components/ProfilePicture';
@@ -30,9 +31,10 @@ interface Skill {
 
 export const Browse: React.FC = () => {
   const { user, sendExchangeRequest } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [selectedSkill, setSelectedSkill] = useState<Skill | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchTerm, setSearchTerm] = useState(() => searchParams.get('search') || '');
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [skills, setSkills] = useState<Skill[]>([]);
   const [loading, setLoading] = useState(true);
@@ -44,7 +46,7 @@ export const Browse: React.FC = () => {
     const fetchSkills = async () => {
       try {
         setLoading(true);
-        const response = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000/api'}/skills`);
+        const response = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000/api'}/skills?skill_type=offer`);
         if (response.ok) {
           const data = await response.json();
           setSkills(data);
@@ -59,11 +61,35 @@ export const Browse: React.FC = () => {
     fetchSkills();
   }, []);
 
+  useEffect(() => {
+    const querySearch = searchParams.get('search');
+    if (querySearch !== null) {
+      setSearchTerm(querySearch);
+    }
+  }, [searchParams]);
+
+  const handleSearchChange = (value: string) => {
+    setSearchTerm(value);
+    const nextParams = new URLSearchParams(searchParams);
+    if (value.trim()) {
+      nextParams.set('search', value);
+    } else {
+      nextParams.delete('search');
+    }
+    setSearchParams(nextParams, { replace: true });
+  };
+
+  // Skills the learner already has an open (pending / active) exchange for
+  const OPEN_STATUSES = ['pending', 'accepted', 'in_progress', 'disputed'];
+  const enrolmentFor = (skillId: string) =>
+    user?.outgoingRequests?.find(r => r.skillId === String(skillId) && OPEN_STATUSES.includes(r.status));
+
   const filteredSkills = skills.filter(skill => {
+    const isOfferingSkill = skill.skill_type !== 'request';
     const matchesSearch = skill.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
                          skill.description.toLowerCase().includes(searchTerm.toLowerCase());
     const matchesCategory = selectedCategory === 'All' || skill.category === selectedCategory;
-    return matchesSearch && matchesCategory;
+    return isOfferingSkill && matchesSearch && matchesCategory;
   });
 
   const handleExchangeRequest = async (skillId: string, skillTitle: string, instructorName: string) => {
@@ -96,9 +122,9 @@ export const Browse: React.FC = () => {
       } else {
         alert('❌ Failed to send exchange request.');
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error sending exchange request:', error);
-      alert('❌ Could not send request. Please try again.');
+      alert(`❌ ${error?.message || 'Could not send request. Please try again.'}`);
     }
   };
 
@@ -111,7 +137,7 @@ export const Browse: React.FC = () => {
             setIsModalOpen(false);
             setSelectedSkill(null);
           }}
-          onRequestExchange={handleExchangeRequest}
+          onRequestExchange={enrolmentFor(selectedSkill.id) ? undefined : handleExchangeRequest}
           currentUserId={user?.id}
           skill={selectedSkill}
         />
@@ -134,7 +160,7 @@ export const Browse: React.FC = () => {
                 type="text"
                 placeholder="Search skills..."
                 value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
+                onChange={(e) => handleSearchChange(e.target.value)}
                 className="input w-full pl-12"
               />
             </div>
@@ -257,17 +283,30 @@ export const Browse: React.FC = () => {
                     </div>
                     
                     {/* Request Exchange Button */}
-                    <button 
-                      onClick={() => handleExchangeRequest(skill.id, skill.title, instructorName)}
-                      className="w-full py-2.5 px-4 rounded-lg font-medium text-sm transition-all"
-                      style={{ 
-                        background: skill.user_id === user?.id ? 'rgba(255, 255, 255, 0.2)' : 'white',
-                        color: skill.user_id === user?.id ? 'rgba(255, 255, 255, 0.6)' : 'var(--green-800)'
-                      }}
-                      disabled={skill.user_id === user?.id}
-                    >
-                      {skill.user_id === user?.id ? 'Your Skill' : 'Request Exchange'}
-                    </button>
+                    {(() => {
+                      const isOwn = skill.user_id === user?.id;
+                      const enrolment = enrolmentFor(skill.id);
+                      const blocked = isOwn || !!enrolment;
+                      const label = isOwn
+                        ? 'Your Skill'
+                        : enrolment
+                          ? (enrolment.status === 'pending' ? 'Request Pending' : 'Already Enrolled')
+                          : 'Request Exchange';
+                      return (
+                        <button 
+                          onClick={() => handleExchangeRequest(skill.id, skill.title, instructorName)}
+                          className="w-full py-2.5 px-4 rounded-lg font-medium text-sm transition-all"
+                          style={{ 
+                            background: blocked ? 'rgba(255, 255, 255, 0.2)' : 'white',
+                            color: blocked ? 'rgba(255, 255, 255, 0.6)' : 'var(--green-800)',
+                            cursor: blocked ? 'not-allowed' : 'pointer'
+                          }}
+                          disabled={blocked}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })()}
                   </div>
                 </div>
               );

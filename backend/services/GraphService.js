@@ -1,4 +1,17 @@
 const { query } = require('../config/database');
+const EmbeddingService = require('./EmbeddingService');
+
+// Use rating as a secondary signal and damp sparse reviews with three 3.5-star priors.
+const RATING_PRIOR = 3.5;
+const RATING_PRIOR_WEIGHT = 3;
+const SEMANTIC_WEIGHT = 0.9;
+const RATING_WEIGHT = 0.1;
+
+function bayesianRating(row) {
+  const count = Math.max(0, Number(row.rating_count) || 0);
+  const rating = Math.min(5, Math.max(0, Number(row.rating) || 0));
+  return (rating * count + RATING_PRIOR * RATING_PRIOR_WEIGHT) / (count + RATING_PRIOR_WEIGHT);
+}
 
 // Graph cache
 let cachedGraph = null;
@@ -7,11 +20,27 @@ const CACHE_TTL = 5 * 60 * 1000; // 5 minutes
 
 // Minimal graph-like utilities for matching
 const GraphService = {
+  // Find instructors for a skill. Semantic (embedding) matching is tried first;
+  // the text matcher below remains as a fallback, so a missing API key or a
+  // provider outage degrades ranking quality instead of breaking matching.
+  findTeachersForSkill: async (skillName, excludeUserId, limit = 25) => {
+    if (await EmbeddingService.isEnabled()) {
+      try {
+        return await findTeachersForSkillSemantic(skillName, excludeUserId, limit);
+      } catch (err) {
+        console.error('GraphService: semantic matching failed, falling back to text:', err.message);
+      }
+    }
+    return GraphService.findTeachersForSkillText(skillName, excludeUserId, limit);
+  },
+
   // Find instructors offering a given skill — only via published skill cards in the 'skills' table.
   // Matches against users.skills_possessing have been intentionally removed: those entries are not
   // real offerings (no credits, duration, or skill_id) and contacting them produces "ghost" matches
   // that cannot be booked. Instructors must publish a skill card to be matchable.
-  findTeachersForSkill: async (skillName, excludeUserId, limit = 25) => {
+  //
+  // This is the text fallback used when embeddings are unavailable.
+  findTeachersForSkillText: async (skillName, excludeUserId, limit = 25) => {
     // Match a learner's interest against published skill cards using either:
     //   1. substring overlap in either direction (e.g. "Python" <-> "Python for Data Analysis"), OR
     //   2. shared meaningful word tokens of length >= 4 (e.g. "business skills" <-> "Business plan writing").
@@ -81,6 +110,103 @@ const GraphService = {
     return Array.from(map.values());
   },
 
+  // Rank published skill cards against a free-text query, for the learner-facing
+  // "find a peer" page. That page previously ranked client-side against a
+  // hardcoded synonym dictionary, which is exactly the gap embeddings close.
+  //
+  // Returns { semantic, results }. When embeddings are unavailable it degrades to
+  // the best-rated recent offers with similarity = null, so the page still works.
+  searchSkillCards: async (queryText, excludeUserId, limit = 6) => {
+    const result = await query(
+      `SELECT s.id, s.title, s.description, s.category, s.credits_required,
+              s.duration_per_week, s.rating, s.rating_count,
+              u.id AS user_id, u.first_name, u.last_name, u.profile_picture_url
+         FROM skills s
+         JOIN users u ON u.id = s.user_id
+        WHERE s.is_active = TRUE
+          AND COALESCE(s.skill_type, 'offer') = 'offer'
+          AND u.id <> $1
+        ORDER BY s.created_at DESC
+        LIMIT 500`,
+      [excludeUserId]
+    );
+
+    const mapRow = (row, similarity) => ({
+      id: row.id,
+      title: row.title,
+      description: row.description,
+      category: row.category,
+      creditsRequired: Number(row.credits_required || 0),
+      durationPerWeek: row.duration_per_week || null,
+      rating: Number(row.rating || 0),
+      ratingCount: Number(row.rating_count || 0),
+      ownerId: row.user_id,
+      ownerName: `${row.first_name || ''} ${row.last_name || ''}`.trim(),
+      ownerPicture: row.profile_picture_url || null,
+      similarity: similarity === null ? null : Math.round(similarity * 100),
+    });
+
+    if (result.rows.length === 0) return { semantic: false, results: [] };
+
+    if (!(await EmbeddingService.isEnabled())) {
+      return {
+        semantic: false,
+        results: result.rows.slice(0, limit).map((row) => mapRow(row, null)),
+      };
+    }
+
+    const cardTexts = result.rows.map((row) => EmbeddingService.cardText(row));
+    const vectors = await EmbeddingService.getEmbeddings([queryText, ...cardTexts]);
+    const queryVector = vectors.get(EmbeddingService.hash(queryText));
+    if (!queryVector) return { semantic: false, results: [] };
+
+    const minimum = EmbeddingService.threshold();
+    const scored = result.rows
+      .map((row, index) => ({
+        row,
+        score: EmbeddingService.cosine(queryVector, vectors.get(EmbeddingService.hash(cardTexts[index]))),
+      }))
+      .filter((entry) => entry.score >= minimum)
+      .map((entry) => ({
+        ...entry,
+        recommendationScore:
+          entry.score * SEMANTIC_WEIGHT +
+          (bayesianRating(entry.row) / 5) * RATING_WEIGHT,
+      }))
+      .sort((a, b) => b.recommendationScore - a.recommendationScore || b.score - a.score)
+      .slice(0, limit)
+      .map(({ row, score }) => mapRow(row, score));
+
+    return { semantic: true, results: scored };
+  },
+
+  // Build the skill graph. Semantic edges are tried first; the text-based graph
+  // below remains as the fallback. Both return the same adjacency-list shape, so
+  // findAllCycles and the DFS are untouched either way.
+  buildSkillGraph: async (forceRefresh = false) => {
+    if (!forceRefresh && cachedGraph && Date.now() - cacheTimestamp < CACHE_TTL) {
+      return cachedGraph;
+    }
+
+    let graph = null;
+    if (await EmbeddingService.isEnabled()) {
+      try {
+        graph = await buildSkillGraphSemantic();
+      } catch (err) {
+        console.error('GraphService: semantic graph build failed, falling back to text:', err.message);
+      }
+    }
+
+    if (!graph) {
+      return GraphService.buildSkillGraphText(forceRefresh);
+    }
+
+    cachedGraph = graph;
+    cacheTimestamp = Date.now();
+    return graph;
+  },
+
+  // Text-based graph (fallback)
   // Build directed skill exchange graph
   // Returns adjacency list: { userId: [{ toUser, skill, wantSkill }] }
   //
@@ -92,7 +218,7 @@ const GraphService = {
   // Matching is fuzzy in either direction (substring + shared word tokens of length >= 4)
   // so e.g. an interest "Python" closes a cycle through a card titled "Python for Data
   // Analysis", and "business skills" closes through "Business plan writing".
-  buildSkillGraph: async (forceRefresh = false) => {
+  buildSkillGraphText: async (forceRefresh = false) => {
     // Return cached graph if still valid
     if (!forceRefresh && cachedGraph && Date.now() - cacheTimestamp < CACHE_TTL) {
       return cachedGraph;
@@ -197,9 +323,68 @@ const GraphService = {
     // have an active skill card whose title equals the cycle's recorded offer (a teacher
     // committed to that specific card), and the "to" user must still have an interest
     // that matches it under the same fuzzy rules (substring or shared token >= 4).
+    // Semantic path: batch-load cards and interests once, then compare in
+    // memory. This must agree with buildSkillGraph — a validator stricter than
+    // the graph builder silently discards cycles between detection and
+    // persistence.
+    const semantic = await EmbeddingService.isEnabled();
+    let cardsByUser = null;
+    let interestsByUser = null;
+
+    if (semantic) {
+      const cardRows = await query(
+        `SELECT user_id, title, description, category FROM skills
+          WHERE user_id = ANY($1::uuid[]) AND is_active = TRUE`,
+        [userIds]
+      );
+      cardsByUser = new Map();
+      for (const row of cardRows.rows) {
+        const list = cardsByUser.get(row.user_id) || [];
+        list.push(row);
+        cardsByUser.set(row.user_id, list);
+      }
+
+      const interestRows = await query(
+        `SELECT u.id AS user_id, i.skill
+           FROM users u CROSS JOIN LATERAL unnest(u.skills_interested_in) AS i(skill)
+          WHERE u.id = ANY($1::uuid[])`,
+        [userIds]
+      );
+      interestsByUser = new Map();
+      for (const row of interestRows.rows) {
+        const list = interestsByUser.get(row.user_id) || [];
+        list.push(row.skill);
+        interestsByUser.set(row.user_id, list);
+      }
+    }
+
     for (let i = 0; i < cycle.length; i++) {
       const from = cycle[i];
       const to = cycle[(i + 1) % cycle.length];
+
+      if (semantic) {
+        // The teacher committed to a specific card, so the title must still
+        // exist; only how the learner's interest connects is relaxed.
+        const card = (cardsByUser.get(from.userId) || []).find(
+          (candidate) => EmbeddingService.normalize(candidate.title) === EmbeddingService.normalize(from.skill)
+        );
+        if (!card) return false;
+
+        const interests = interestsByUser.get(to.userId) || [];
+        const cardText = EmbeddingService.cardText(card);
+        const vectors = await EmbeddingService.getEmbeddings([cardText, ...interests]);
+        const cardVector = vectors.get(EmbeddingService.hash(cardText));
+        const minimum = EmbeddingService.threshold();
+
+        // Accept either signal. The semantic match is the point, but keeping the
+        // text rule means an exact-title cycle can never regress.
+        const matched = interests.some((interest) => {
+          if (fuzzyTextMatch(card.title, interest)) return true;
+          return EmbeddingService.cosine(cardVector, vectors.get(EmbeddingService.hash(interest))) >= minimum;
+        });
+        if (!matched) return false;
+        continue;
+      }
 
       const edgeCheck = await query(
         `SELECT 1
@@ -271,6 +456,160 @@ const GraphService = {
     return Math.max(0, Math.min(100, Math.round(total)));
   },
 };
+
+/**
+ * Mirror of the text matcher's rule, used only as an extra accept path in
+ * validateCycle so an exact-title cycle can never be rejected because the
+ * embedding scored it just under the threshold.
+ */
+function fuzzyTextMatch(title, interest) {
+  const a = EmbeddingService.normalize(title);
+  const b = EmbeddingService.normalize(interest);
+  if (!a || !b) return false;
+  if (a.includes(b) || b.includes(a)) return true;
+
+  const interestTokens = new Set(b.split(' ').filter((token) => token.length >= 4));
+  return a.split(' ').some((token) => token.length >= 4 && interestTokens.has(token));
+}
+
+/**
+ * Semantic candidate retrieval.
+ *
+ * Filters mirror the text matcher exactly (active card, never the requesting
+ * user) so the only thing that changes is how similarity is decided.
+ */
+async function findTeachersForSkillSemantic(skillName, excludeUserId, limit) {
+  const result = await query(
+    `SELECT
+       u.id AS user_id,
+       u.first_name,
+       u.last_name,
+       u.email,
+       u.total_rating,
+       u.rating_count,
+       s.id AS skill_id,
+       s.title AS skill_title,
+       s.description AS skill_description,
+       s.category,
+       s.credits_required,
+       s.duration_per_week,
+       s.created_at
+     FROM skills s
+     JOIN users u ON u.id = s.user_id
+     WHERE s.is_active = TRUE
+       AND u.id <> $1
+     ORDER BY s.created_at DESC`,
+    [excludeUserId]
+  );
+
+  if (result.rows.length === 0) return [];
+
+  const cardTexts = result.rows.map((row) => EmbeddingService.cardText(row));
+  const vectors = await EmbeddingService.getEmbeddings([skillName, ...cardTexts]);
+  const queryVector = vectors.get(EmbeddingService.hash(skillName));
+  if (!queryVector) return [];
+
+  const minimum = EmbeddingService.threshold();
+  const scored = [];
+  result.rows.forEach((row, index) => {
+    const vector = vectors.get(EmbeddingService.hash(cardTexts[index]));
+    if (!vector) return;
+    const score = EmbeddingService.cosine(queryVector, vector);
+    if (score < minimum) return;
+    scored.push({ row, score });
+  });
+
+  scored.sort((a, b) => b.score - a.score);
+
+  // Dedupe before slicing, so one teacher with several matching cards does not
+  // consume several of the requested slots.
+  const byUser = new Map();
+  for (const { row, score } of scored) {
+    if (byUser.has(row.user_id)) continue;
+    const { hours, period } = parseDuration(row.duration_per_week);
+    const { skill_description, ...rest } = row;
+    byUser.set(row.user_id, {
+      ...rest,
+      time_commitment_hours: hours,
+      time_commitment_period: period,
+      match_quality: EmbeddingService.band(score),
+      match_similarity: Math.round(score * 100),
+    });
+    if (byUser.size >= limit) break;
+  }
+
+  return Array.from(byUser.values());
+}
+
+/**
+ * Semantic graph build.
+ *
+ * The one-active-sync-exchange rule is enforced here exactly as in the text
+ * query: if it is lost, users already committed to a cycle get proposed into
+ * another one.
+ */
+async function buildSkillGraphSemantic() {
+  const [cardResult, wantResult] = await Promise.all([
+    query(
+      `SELECT s.id, s.user_id, s.title, s.description, s.category
+         FROM skills s
+         JOIN users u ON u.id = s.user_id
+        WHERE s.is_active = TRUE
+          AND u.is_active = TRUE
+          AND u.active_sync_exchange_id IS NULL`
+    ),
+    query(
+      `SELECT u.id AS user_id, i.skill
+         FROM users u
+         CROSS JOIN LATERAL unnest(u.skills_interested_in) AS i(skill)
+        WHERE u.is_active = TRUE
+          AND u.active_sync_exchange_id IS NULL`
+    ),
+  ]);
+
+  if (cardResult.rows.length === 0 || wantResult.rows.length === 0) return {};
+
+  const cards = cardResult.rows.map((row) => ({ ...row, text: EmbeddingService.cardText(row) }));
+  const vectors = await EmbeddingService.getEmbeddings([
+    ...cards.map((card) => card.text),
+    ...wantResult.rows.map((want) => want.skill),
+  ]);
+
+  const cardVectors = cards
+    .map((card) => ({ card, vector: vectors.get(EmbeddingService.hash(card.text)) }))
+    .filter((entry) => entry.vector);
+
+  const minimum = EmbeddingService.threshold();
+  const graph = {};
+  const seenEdges = new Set();
+
+  // cards x interests. At single-university scale this is a few hundred by a
+  // few hundred comparisons, and the result is cached for five minutes.
+  for (const want of wantResult.rows) {
+    const wantVector = vectors.get(EmbeddingService.hash(want.skill));
+    if (!wantVector) continue;
+
+    for (const { card, vector } of cardVectors) {
+      if (card.user_id === want.user_id) continue;
+      if (EmbeddingService.cosine(wantVector, vector) < minimum) continue;
+
+      const edgeKey = `${card.user_id}|${want.user_id}|${card.title}`;
+      if (seenEdges.has(edgeKey)) continue;
+      seenEdges.add(edgeKey);
+
+      if (!graph[card.user_id]) graph[card.user_id] = [];
+      graph[card.user_id].push({
+        toUser: want.user_id,
+        skill: card.title,
+        // Parity with the text graph, which records the offered card title on
+        // both sides of the edge.
+        wantSkill: card.title,
+      });
+    }
+  }
+
+  return graph;
+}
 
 function parseDuration(durationStr) {
   // Expect formats like '3 hrs/week' or '2 hrs/month'

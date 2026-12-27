@@ -7,7 +7,7 @@ export const About: React.FC = () => {
       <header className="px-8 py-4 flex items-center justify-between">
         <div className="flex items-center gap-4">
           <img 
-            src="/images/node.png" 
+            src="/images/Node.png" 
             alt="NEXUS Logo" 
             className="w-16 h-16 object-contain"
           />
@@ -111,25 +111,25 @@ export const About: React.FC = () => {
             <h2 className="text-white text-3xl font-bold mb-6">Our Values</h2>
             <div className="grid grid-cols-2 gap-8">
               <div>
-                <h3 className="text-white text-xl font-bold mb-3">🤝 Collaboration</h3>
+                <h3 className="text-white text-xl font-bold mb-3">Collaboration</h3>
                 <p className="text-white text-base">
                   We believe in the power of working together and sharing knowledge freely.
                 </p>
               </div>
               <div>
-                <h3 className="text-white text-xl font-bold mb-3">⚖️ Equity</h3>
+                <h3 className="text-white text-xl font-bold mb-3">Equity</h3>
                 <p className="text-white text-base">
                   Everyone has something valuable to offer, regardless of their background.
                 </p>
               </div>
               <div>
-                <h3 className="text-white text-xl font-bold mb-3">🎓 Growth</h3>
+                <h3 className="text-white text-xl font-bold mb-3">Growth</h3>
                 <p className="text-white text-base">
                   Continuous learning and personal development are at the heart of what we do.
                 </p>
               </div>
               <div>
-                <h3 className="text-white text-xl font-bold mb-3">🌍 Community</h3>
+                <h3 className="text-white text-xl font-bold mb-3">Community</h3>
                 <p className="text-white text-base">
                   Building strong, supportive networks that last beyond the classroom.
                 </p>

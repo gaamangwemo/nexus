@@ -40,10 +40,22 @@ CREATE TABLE users (
     is_suspended BOOLEAN DEFAULT false,
     email_verified BOOLEAN DEFAULT false,
     email_verified_at TIMESTAMP,
+    password_changed_at TIMESTAMP WITH TIME ZONE,
+    last_active_at TIMESTAMP WITH TIME ZONE,
     must_change_password BOOLEAN DEFAULT false,
     active_sync_exchange_id UUID, -- FK added after exchange_cycles is created
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Skills listed on a user's profile (separate from teachable skill cards)
+CREATE TABLE user_skills (
+    id SERIAL PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    skill_name VARCHAR(200) NOT NULL,
+    proficiency_level VARCHAR(20) DEFAULT 'intermediate',
+    years_of_experience INTEGER,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
 -- Admin accounts
@@ -119,8 +131,10 @@ CREATE TABLE exchange_requests (
         CHECK (status IN ('pending', 'accepted', 'declined', 'in_progress', 'completed', 'cancelled', 'terminated', 'disputed')),
     message TEXT,
     total_credits NUMERIC(6,2) DEFAULT 0,
-    escrow_credits NUMERIC(6,2) DEFAULT 0,
+    escrow_credits NUMERIC(6,3) DEFAULT 0,
     session_count INTEGER DEFAULT 1,
+    discount_perk_id INTEGER, -- FK to user_perks added in section 9
+    discount_credits NUMERIC(6,3) NOT NULL DEFAULT 0, -- platform-funded share of escrow
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
@@ -278,23 +292,8 @@ CREATE TABLE transactions (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
--- Stripe payment records
-CREATE TABLE credit_purchases (
-    id SERIAL PRIMARY KEY,
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    credits_purchased INTEGER NOT NULL,
-    amount_paid DECIMAL(10,2) NOT NULL,
-    currency VARCHAR(3) DEFAULT 'BWP',
-    stripe_payment_intent_id VARCHAR(255) UNIQUE,
-    stripe_session_id VARCHAR(255),
-    status VARCHAR(20) DEFAULT 'pending' CHECK (status IN ('pending', 'completed', 'failed')),
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-
 -- ============================================================================
 -- 6. COMMUNICATION
--- ============================================================================
 
 -- Messages (exchange workspace chat + sync cycle group chat + admin messages)
 CREATE TABLE messages (
@@ -378,6 +377,94 @@ CREATE TABLE reports (
 );
 
 -- ============================================================================
+-- 9. TEACHER REWARDS (Perk Shop)
+-- Earned teaching credits buy learning discounts, campus partner vouchers
+-- and event tickets. Ledger types: perk_redemption, perk_refund, perk_subsidy.
+-- ============================================================================
+
+-- Campus partner shops (staff redeem vouchers with a hashed shop PIN)
+CREATE TABLE partners (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(150) NOT NULL,
+    partner_type VARCHAR(20) NOT NULL CHECK (partner_type IN ('coffee', 'bookstore')),
+    campus VARCHAR(150),
+    location VARCHAR(255),
+    redemption_pin_hash VARCHAR(255) NOT NULL,
+    logo_image TEXT, -- compressed data URL, served via /api/perks/images/partners/:id
+    image_updated_at TIMESTAMP WITH TIME ZONE,
+    is_active BOOLEAN NOT NULL DEFAULT true,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Items listed in the Perk Shop
+CREATE TABLE perk_offers (
+    id SERIAL PRIMARY KEY,
+    perk_type VARCHAR(30) NOT NULL CHECK (perk_type IN ('learning_discount', 'partner_voucher')),
+    partner_id INTEGER REFERENCES partners(id) ON DELETE CASCADE,
+    title VARCHAR(150) NOT NULL,
+    description TEXT,
+    credit_cost NUMERIC(6,2) NOT NULL CHECK (credit_cost > 0),
+    discount_percent INTEGER CHECK (discount_percent IN (25, 50)),
+    stock INTEGER CHECK (stock IS NULL OR stock >= 0), -- NULL = unlimited
+    valid_days INTEGER NOT NULL DEFAULT 30 CHECK (valid_days > 0),
+    is_active BOOLEAN NOT NULL DEFAULT true,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    CHECK (
+        (perk_type = 'learning_discount' AND discount_percent IS NOT NULL AND partner_id IS NULL) OR
+        (perk_type = 'partner_voucher' AND partner_id IS NOT NULL AND discount_percent IS NULL)
+    )
+);
+
+-- Perks a user has claimed
+CREATE TABLE user_perks (
+    id SERIAL PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    offer_id INTEGER NOT NULL REFERENCES perk_offers(id) ON DELETE RESTRICT,
+    perk_type VARCHAR(30) NOT NULL,
+    code VARCHAR(20) UNIQUE NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'available'
+        CHECK (status IN ('available', 'reserved', 'used', 'redeemed', 'expired')),
+    discount_percent INTEGER,
+    exchange_request_id INTEGER REFERENCES exchange_requests(id) ON DELETE SET NULL,
+    credits_paid NUMERIC(6,2) NOT NULL,
+    expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    redeemed_at TIMESTAMP WITH TIME ZONE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+ALTER TABLE exchange_requests
+    ADD CONSTRAINT exchange_requests_discount_perk_id_fkey
+    FOREIGN KEY (discount_perk_id) REFERENCES user_perks(id) ON DELETE SET NULL;
+
+-- Workshops, meetups and talks
+CREATE TABLE events (
+    id SERIAL PRIMARY KEY,
+    title VARCHAR(200) NOT NULL,
+    description TEXT,
+    event_type VARCHAR(20) NOT NULL CHECK (event_type IN ('workshop', 'meetup', 'talk')),
+    starts_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    location VARCHAR(255) NOT NULL,
+    capacity INTEGER NOT NULL CHECK (capacity > 0),
+    credit_cost NUMERIC(6,2) NOT NULL CHECK (credit_cost > 0),
+    banner_image TEXT, -- compressed data URL, served via /api/perks/images/events/:id
+    image_updated_at TIMESTAMP WITH TIME ZONE,
+    is_active BOOLEAN NOT NULL DEFAULT true,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE event_registrations (
+    id SERIAL PRIMARY KEY,
+    event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    ticket_code VARCHAR(20) UNIQUE NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'registered'
+        CHECK (status IN ('registered', 'attended', 'cancelled')),
+    credits_paid NUMERIC(6,2) NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    checked_in_at TIMESTAMP WITH TIME ZONE
+);
+
+-- ============================================================================
 -- INDEXES
 -- ============================================================================
 
@@ -450,11 +537,7 @@ CREATE INDEX idx_cycle_reviews_reviewee ON cycle_reviews(reviewee_id);
 CREATE INDEX idx_cycle_reviews_cycle ON cycle_reviews(cycle_id);
 CREATE INDEX idx_cycle_reviews_reviewer ON cycle_reviews(reviewer_id);
 
--- Credit purchases
-CREATE INDEX idx_credit_purchases_user_id ON credit_purchases(user_id);
-CREATE INDEX idx_credit_purchases_status ON credit_purchases(status);
-CREATE INDEX idx_credit_purchases_stripe_session ON credit_purchases(stripe_session_id);
-
+-- Messages
 -- Messages
 CREATE INDEX idx_messages_sender ON messages(sender_id);
 CREATE INDEX idx_messages_receiver ON messages(receiver_id);
@@ -482,6 +565,12 @@ CREATE INDEX idx_matching_preferences_user ON matching_preferences(user_id);
 CREATE INDEX idx_reports_reporter ON reports(reporter_id);
 CREATE INDEX idx_reports_reported_user ON reports(reported_user_id);
 CREATE INDEX idx_reports_status ON reports(status);
+
+-- Teacher rewards
+CREATE INDEX idx_user_perks_user_status ON user_perks(user_id, status);
+CREATE INDEX idx_event_registrations_event ON event_registrations(event_id, status);
+CREATE UNIQUE INDEX uniq_event_registration_live
+    ON event_registrations(event_id, user_id) WHERE status <> 'cancelled';
 CREATE INDEX idx_reports_created_at ON reports(created_at DESC);
 CREATE UNIQUE INDEX idx_unique_pending_report ON reports(reporter_id, reported_user_id, exchange_id)
     WHERE status = 'pending';

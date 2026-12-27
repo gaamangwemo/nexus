@@ -37,6 +37,7 @@ router.get('/', authenticateToken, async (req, res) => {
       LEFT JOIN users sender ON t.from_user_id = sender.id
       LEFT JOIN users receiver ON t.to_user_id = receiver.id
       WHERE (t.from_user_id = $1 OR t.to_user_id = $1)
+        AND t.transaction_type NOT IN ('purchase', 'welcome_bonus', 'opening_balance')
       ORDER BY t.created_at DESC`,
       [userId]
     );
@@ -63,6 +64,7 @@ router.get('/', authenticateToken, async (req, res) => {
         }
         if (type === 'welcome_bonus') return 'NEXUS';
         if (type === 'purchase') return 'Credit Store';
+        if (type === 'perk_redemption' || type === 'perk_refund') return 'Perk Shop';
         if (type === 'system_adjustment') return 'System';
         return null;
       };
@@ -203,7 +205,7 @@ router.get('/summary', authenticateToken, async (req, res) => {
       `SELECT COALESCE(SUM(credits), 0) as total_earned
        FROM transactions
        WHERE to_user_id = $1
-         AND transaction_type NOT IN ('purchase', 'welcome_bonus')`,
+         AND transaction_type NOT IN ('purchase', 'welcome_bonus', 'opening_balance')`,
       [userId]
     );
 
@@ -213,15 +215,6 @@ router.get('/summary', authenticateToken, async (req, res) => {
       `SELECT COALESCE(SUM(credits), 0) as total_spent
        FROM transactions
        WHERE from_user_id = $1`,
-      [userId]
-    );
-
-    // Get total credits purchased (including welcome bonus)
-    const purchasedResult = await query(
-      `SELECT COALESCE(SUM(credits), 0) as total_purchased
-       FROM transactions
-       WHERE to_user_id = $1
-         AND transaction_type IN ('purchase', 'welcome_bonus')`,
       [userId]
     );
 
@@ -236,7 +229,6 @@ router.get('/summary', authenticateToken, async (req, res) => {
       summary: {
         totalEarned: parseFloat(earnedResult.rows[0].total_earned),
         totalSpent: parseFloat(spentResult.rows[0].total_spent),
-        totalPurchased: parseFloat(purchasedResult.rows[0].total_purchased),
         currentBalance: balanceResult.rows[0]?.time_credits || 0
       }
     });

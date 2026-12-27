@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { query, getClient } = require('../config/database');
 const { authenticateToken } = require('../middleware/auth');
+const PerkService = require('../services/PerkService');
 
 
 // Send a direct message (without exchange)
@@ -169,7 +170,7 @@ router.get('/conversations/:userId', authenticateToken, async (req, res) => {
        JOIN users u1 ON er.requester_id = u1.id
        JOIN users u2 ON er.instructor_id = u2.id
        WHERE (er.requester_id = $1 OR er.instructor_id = $1) 
-         AND er.status IN ('accepted', 'completed')
+         AND er.status IN ('accepted', 'in_progress', 'completed', 'terminated')
        ORDER BY er.updated_at DESC`,
       [userId]
     );
@@ -208,6 +209,7 @@ router.get('/conversations', authenticateToken, async (req, res) => {
            WHEN er.requester_id = $1 THEN u2.profile_picture_url
            ELSE u1.profile_picture_url
          END as partner_profile_picture,
+         er.requester_id,
          er.status as exchange_status,
          er.created_at,
          er.message as initial_message
@@ -216,7 +218,7 @@ router.get('/conversations', authenticateToken, async (req, res) => {
        JOIN users u1 ON er.requester_id = u1.id
        JOIN users u2 ON er.instructor_id = u2.id
        WHERE (er.requester_id = $1 OR er.instructor_id = $1) 
-         AND er.status IN ('accepted', 'in_progress', 'completed')
+         AND er.status IN ('accepted', 'in_progress', 'completed', 'terminated')
        ORDER BY er.id, er.created_at DESC`,
       [userId]
     );
@@ -362,17 +364,24 @@ router.delete('/conversation/:exchangeId', authenticateToken, async (req, res) =
 
     const exchange = exchangeResult.rows[0];
 
-    // Refund any credits sitting in escrow before cancelling
+    // Refund any credits sitting in escrow before cancelling. If a learning
+    // discount was applied, only the learner's own share goes back to them.
     if (exchange.escrow_credits > 0) {
+      const refundAmount = PerkService.learnerRefundShare(exchange, parseFloat(exchange.escrow_credits));
       await client.query(
         'UPDATE users SET time_credits = time_credits + $1 WHERE id = $2',
-        [exchange.escrow_credits, exchange.requester_id]
+        [refundAmount, exchange.requester_id]
       );
       await client.query(
         `INSERT INTO transactions (exchange_request_id, from_user_id, to_user_id, credits, transaction_type, description)
          VALUES ($1, NULL, $2, $3, 'refund', 'Escrow refund — conversation cancelled by user')`,
-        [exchangeId, exchange.requester_id, exchange.escrow_credits]
+        [exchangeId, exchange.requester_id, refundAmount]
       );
+    }
+
+    // A discount reserved on a still-pending request goes back to the learner
+    if (exchange.status === 'pending') {
+      await PerkService.releaseReservedDiscount(client, exchangeId);
     }
 
     // Delete all messages for this exchange

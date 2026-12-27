@@ -34,8 +34,9 @@ export const ProfilePictureUpload: React.FC<ProfilePictureUploadProps> = ({
     if (!file) return;
 
     // Validate file type
-    if (!file.type.startsWith('image/')) {
-      alert('Please select an image file');
+    const allowedMimeTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+    if (!allowedMimeTypes.includes(file.type)) {
+      alert('Please select a JPEG, PNG, GIF, or WebP image');
       return;
     }
 
@@ -62,7 +63,14 @@ export const ProfilePictureUpload: React.FC<ProfilePictureUploadProps> = ({
       });
 
       if (!response.ok) {
-        throw new Error('Failed to upload profile picture');
+        let errorMessage = `Upload failed (${response.status})`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.message || errorData.error || errorMessage;
+        } catch (jsonError) {
+          console.error('Could not parse upload error response as JSON:', jsonError);
+        }
+        throw new Error(errorMessage);
       }
 
       const data = await response.json();
@@ -90,7 +98,8 @@ export const ProfilePictureUpload: React.FC<ProfilePictureUploadProps> = ({
       setIsUploading(false);
     } catch (error) {
       console.error('Upload error:', error);
-      alert('Failed to upload profile picture. Please try again.');
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      alert(`Failed to upload profile picture: ${message}`);
       setIsUploading(false);
     }
   };
@@ -160,7 +169,7 @@ export const ProfilePictureUpload: React.FC<ProfilePictureUploadProps> = ({
       <input
         ref={fileInputRef}
         type="file"
-        accept="image/*"
+        accept="image/jpeg,image/png,image/gif,image/webp"
         onChange={handleFileSelect}
         className="hidden"
       />

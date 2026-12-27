@@ -24,7 +24,7 @@ const pool = process.env.DATABASE_URL
 
 // Test database connection
 pool.on('connect', () => {
-  console.log('Connected to PostgreSQL database');
+  console.log('PostgreSQL pool connection established');
 });
 
 pool.on('error', (err) => {
@@ -41,7 +41,16 @@ const query = async (text, params) => {
     const duration = Date.now() - start;
     // Only log queries in development (can leak sensitive data in production)
     if (process.env.NODE_ENV !== 'production') {
-      console.log('Executed query', { text: text.substring(0, 100), duration, rows: res.rowCount });
+      const results = Array.isArray(res) ? res : [res];
+      const rowCount = results.reduce(
+        (total, result) => total + (Number.isInteger(result?.rowCount) ? result.rowCount : 0),
+        0
+      );
+      console.log('Executed query', {
+        durationMs: duration,
+        statements: results.length,
+        rowCount
+      });
     }
     return res;
   } catch (error) {

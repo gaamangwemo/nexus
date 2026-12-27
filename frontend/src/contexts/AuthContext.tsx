@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, type ReactNode } from 'react';
 import axios from 'axios';
+import { io, type Socket } from 'socket.io-client';
+import { getTokenExpirationTime } from '../utils/tokenExpiry';
 
 // Configure axios base URL
 axios.defaults.baseURL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
@@ -15,6 +17,7 @@ export interface Transaction {
 
 export interface ExchangeRequest {
   id: string;
+  skillId?: string;
   skillTitle: string;
   requesterName: string;
   requesterId: string;
@@ -22,7 +25,7 @@ export interface ExchangeRequest {
   providerName: string;
   providerId: string;
   creditsRequired: number;
-  status: 'pending' | 'accepted' | 'rejected';
+  status: string;
   createdAt: string;
   message?: string;
 }
@@ -52,6 +55,7 @@ interface User {
 interface AuthContextType {
   user: User | null;
   token: string | null;
+  presenceSocket: Socket | null;
   login: (email: string, password: string) => Promise<{ mustChangePassword: boolean; user: any } | undefined>;
   register: (userData: RegisterData) => Promise<any>;
   verifyEmail: (email: string, otpCode: string) => Promise<any>;
@@ -94,7 +98,9 @@ axios.defaults.withCredentials = true; // Send httpOnly cookies on every request
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(null);
+  const [presenceSocket, setPresenceSocket] = useState<Socket | null>(null);
   const [loading, setLoading] = useState(true);
+  const userId = user?.id;
 
   // Keep Authorization header in sync with token state (belt-and-suspenders alongside cookie)
   useEffect(() => {
@@ -103,6 +109,49 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     } else {
       delete axios.defaults.headers.common['Authorization'];
     }
+  }, [token]);
+
+  useEffect(() => {
+    if (!token || !userId) {
+      setPresenceSocket(null);
+      return;
+    }
+
+    const socketUrl = API_BASE_URL.replace(/\/api\/?$/, '');
+    const socket = io(socketUrl, {
+      auth: { token },
+      withCredentials: true
+    });
+    setPresenceSocket(socket);
+    socket.on('connect_error', (error) => {
+      console.error('Presence connection failed:', error.message);
+    });
+
+    return () => {
+      socket.disconnect();
+      setPresenceSocket((currentSocket) => currentSocket === socket ? null : currentSocket);
+    };
+  }, [token, userId]);
+
+  useEffect(() => {
+    if (!token) return;
+
+    const expireSession = () => {
+      localStorage.removeItem('token');
+      delete axios.defaults.headers.common['Authorization'];
+      setToken(null);
+      setUser(null);
+      axios.post('/auth/logout').catch(() => {});
+    };
+
+    const expiresAt = getTokenExpirationTime(token);
+    if (expiresAt === null || expiresAt <= Date.now()) {
+      expireSession();
+      return;
+    }
+
+    const timeout = window.setTimeout(expireSession, expiresAt - Date.now());
+    return () => window.clearTimeout(timeout);
   }, [token]);
 
   // Check if user is authenticated on app load via httpOnly cookie or localStorage token
@@ -152,6 +201,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
               const incomingRequests = incoming.map((req: any) => ({
                 id: req.id.toString(),
                 skillTitle: req.skill_title,
+                skillId: req.skill_id != null ? String(req.skill_id) : undefined,
                 requesterName: req.requester_name,
                 requesterId: req.requester_id,
                 requesterEmail: req.requester_email,
@@ -166,6 +216,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
               const outgoingRequests = outgoing.map((req: any) => ({
                 id: req.id.toString(),
                 skillTitle: req.skill_title,
+                skillId: req.skill_id != null ? String(req.skill_id) : undefined,
                 requesterName: `${userData.firstName} ${userData.lastName}`,
                 requesterId: userData.id,
                 requesterEmail: userData.email,
@@ -186,7 +237,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             console.error('Error loading exchange requests:', error);
           }
         } catch (error) {
-          // No valid cookie — user is not authenticated
+          const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+          if (status === 401 || status === 403) {
+            localStorage.removeItem('token');
+          }
           setToken(null);
           delete axios.defaults.headers.common['Authorization'];
         }
@@ -245,6 +299,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         const incomingRequests = incoming.map((req: any) => ({
           id: req.id.toString(),
           skillTitle: req.skill_title,
+          skillId: req.skill_id != null ? String(req.skill_id) : undefined,
           requesterName: req.requester_name,
           requesterId: req.requester_id,
           requesterEmail: req.requester_email,
@@ -259,6 +314,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         const outgoingRequests = outgoing.map((req: any) => ({
           id: req.id.toString(),
           skillTitle: req.skill_title,
+          skillId: req.skill_id != null ? String(req.skill_id) : undefined,
           requesterName: `${userData.firstName} ${userData.lastName}`,
           requesterId: userData.id,
           requesterEmail: userData.email,
@@ -487,6 +543,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       const incomingRequests = incoming.map((req: any) => ({
         id: req.id.toString(),
         skillTitle: req.skill_title,
+        skillId: req.skill_id != null ? String(req.skill_id) : undefined,
         requesterName: req.requester_name,
         requesterId: req.requester_id,
         requesterEmail: req.requester_email,
@@ -501,6 +558,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       const outgoingRequests = outgoing.map((req: any) => ({
         id: req.id.toString(),
         skillTitle: req.skill_title,
+        skillId: req.skill_id != null ? String(req.skill_id) : undefined,
         requesterName: `${user.firstName} ${user.lastName}`,
         requesterId: user.id,
         requesterEmail: user.email,
@@ -610,6 +668,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const value: AuthContextType = {
     user,
     token,
+    presenceSocket,
     login,
     register,
     verifyEmail,
