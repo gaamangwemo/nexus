@@ -1,56 +1,71 @@
-const { Resend } = require('resend');
+const nodemailer = require('nodemailer');
 require('dotenv').config();
 
 class EmailService {
   constructor() {
-    // Initialize Resend with API key
-    if (!process.env.RESEND_API_KEY) {
-      console.error('WARNING: RESEND_API_KEY not found in environment variables');
-      console.error('WARNING: Email service will not work. Please add RESEND_API_KEY to .env file');
-    }
-    
-    this.resend = process.env.RESEND_API_KEY
-      ? new Resend(process.env.RESEND_API_KEY)
+    this.mailjetApiKey = process.env.MAILJET_API_KEY;
+    this.mailjetApiSecret = process.env.MAILJET_API_SECRET;
+    this.fromEmail = process.env.MAILJET_FROM_EMAIL;
+    this.transporter = this.mailjetApiKey && this.mailjetApiSecret
+      ? nodemailer.createTransport({
+        host: 'in-v3.mailjet.com',
+        port: 587,
+        secure: false,
+        requireTLS: true,
+        auth: {
+          user: this.mailjetApiKey,
+          pass: this.mailjetApiSecret
+        }
+      })
       : null;
-    this.fromEmail = process.env.RESEND_FROM_EMAIL || 'NEXUS <onboarding@resend.dev>';
+
+    if (this.getMissingConfiguration().length) {
+      console.error('WARNING: Mailjet email is not configured; set MAILJET_API_KEY, MAILJET_API_SECRET, and MAILJET_FROM_EMAIL');
+    }
   }
 
   // Send OTP email
   async sendOTPEmail(recipientEmail, otpCode, purpose = 'email_verification') {
-    if (!this.resend) {
-      const error = 'Email service is not configured: RESEND_API_KEY is missing';
+    return this.sendEmail(
+      recipientEmail,
+      this.getEmailSubject(purpose),
+      this.getEmailTemplate(otpCode, purpose),
+      'OTP'
+    );
+  }
+
+  getMissingConfiguration() {
+    const missing = [];
+    if (!this.mailjetApiKey) missing.push('MAILJET_API_KEY');
+    if (!this.mailjetApiSecret) missing.push('MAILJET_API_SECRET');
+    if (!this.fromEmail) missing.push('MAILJET_FROM_EMAIL');
+    return missing;
+  }
+
+  async sendEmail(recipientEmail, subject, htmlContent, emailType) {
+    const missing = this.getMissingConfiguration();
+    if (!this.transporter || missing.length) {
+      const error = `Email service is not configured. Missing: ${missing.join(', ')}`;
       console.error(error);
       return { success: false, error };
     }
 
-    const subject = this.getEmailSubject(purpose);
-    const htmlContent = this.getEmailTemplate(otpCode, purpose);
-
     try {
-      const { data, error } = await this.resend.emails.send({
+      const result = await this.transporter.sendMail({
         from: this.fromEmail,
         to: recipientEmail,
-        subject: subject,
+        subject,
         html: htmlContent
       });
 
-      if (error) {
-        console.error('ERROR: Resend API error:', error);
-        return { 
-          success: false, 
-          error: error.message || 'Failed to send email'
-        };
-      }
-
-      return { 
-        success: true, 
-        messageId: data.id 
+      return {
+        success: true,
+        messageId: result.messageId
       };
-      
     } catch (error) {
-      console.error('ERROR: Failed to send OTP email:', error);
-      return { 
-        success: false, 
+      console.error(`ERROR: Failed to send ${emailType} email:`, error);
+      return {
+        success: false,
         error: error.message || 'Failed to send email'
       };
     }
@@ -174,43 +189,12 @@ class EmailService {
 
   // Send password reset email with temporary password
   async sendPasswordResetEmail(recipientEmail, userName, temporaryPassword) {
-    if (!this.resend) {
-      const error = 'Email service is not configured: RESEND_API_KEY is missing';
-      console.error(error);
-      return { success: false, error };
-    }
-
-    const subject = 'NEXUS - Your Password Has Been Reset';
-    const htmlContent = this.getPasswordResetTemplate(userName, temporaryPassword);
-
-    try {
-      const { data, error } = await this.resend.emails.send({
-        from: this.fromEmail,
-        to: recipientEmail,
-        subject: subject,
-        html: htmlContent
-      });
-
-      if (error) {
-        console.error('ERROR: Resend API error:', error);
-        return { 
-          success: false, 
-          error: error.message || 'Failed to send email'
-        };
-      }
-
-      return { 
-        success: true, 
-        messageId: data.id 
-      };
-      
-    } catch (error) {
-      console.error('ERROR: Failed to send password reset email:', error);
-      return { 
-        success: false, 
-        error: error.message || 'Failed to send email'
-      };
-    }
+    return this.sendEmail(
+      recipientEmail,
+      'NEXUS - Your Password Has Been Reset',
+      this.getPasswordResetTemplate(userName, temporaryPassword),
+      'password reset'
+    );
   }
 
   // Get password reset email template
@@ -406,12 +390,14 @@ class EmailService {
 
   // Test email service (optional - for debugging)
   async testConnection() {
+    const missing = this.getMissingConfiguration();
+    if (!this.transporter || missing.length) {
+      console.error(`ERROR: Mailjet email is not configured. Missing: ${missing.join(', ')}`);
+      return false;
+    }
+
     try {
-      // Resend doesn't have a verify method, but we can check if API key exists
-      if (!process.env.RESEND_API_KEY) {
-        console.error('ERROR: RESEND_API_KEY not configured');
-        return false;
-      }
+      await this.transporter.verify();
       return true;
     } catch (error) {
       console.error('ERROR: Email service configuration error:', error);

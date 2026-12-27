@@ -22,7 +22,7 @@ Final Year Project/
 
 - **Frontend**: React 19, TypeScript, Vite, TailwindCSS, MUI, Headless UI, Lucide Icons, emoji-mart
 - **Backend**: Node.js (≥18), Express 5, PostgreSQL (pg), JWT (httpOnly cookies)
-- **Email**: Resend.com (OTP verification, password reset emails)
+- **Email**: Mailjet SMTP (OTP verification, password reset emails)
 - **Video Meetings**: Jitsi (auto-generated anonymous rooms)
 - **File Storage**: Cloudinary (profile pictures) + local disk via Multer (academic transcripts; use persistent storage in production)
 - **Scheduling**: node-cron (background matching jobs)
@@ -33,7 +33,7 @@ Final Year Project/
 ### Authentication & Security
 - **Institutional Email Only**: University of Botswana students only (`studentID@ub.ac.bw`)
 - **Student ID Validation**: 9-10 digit format (2022XXXXX)
-- **OTP Email Verification**: 6-digit codes via Resend.com
+- **OTP Email Verification**: 6-digit codes via Mailjet SMTP
 - **Password Reset**: Self-service OTP-based password reset (forgot password → verify code → set new password)
 - **JWT Authentication**: Secure token-based sessions with configurable expiration
 - **Account Suspension**: Admins can suspend and reactivate user accounts
@@ -153,7 +153,7 @@ Final Year Project/
 ### Prerequisites
 - Node.js (v18+)
 - PostgreSQL (v14+)
-- Resend.com account (for email)
+- Mailjet account (for email)
 - Cloudinary account (for profile picture storage)
 
 ### Installation
@@ -172,7 +172,7 @@ Final Year Project/
 
 3. **Environment Configuration**
    - Copy `.env.example` to `.env` in both `frontend/` and `backend/`
-   - Fill in your database URL, JWT secret, Resend API key, and Cloudinary connection string (`CLOUDINARY_URL=cloudinary://<api_key>:<api_secret>@<cloud_name>`)
+   - Fill in your database URL, JWT secret, Mailjet API key and secret, verified sender address, and Cloudinary connection string (`CLOUDINARY_URL=cloudinary://<api_key>:<api_secret>@<cloud_name>`)
 
 4. **Start Development**
    ```bash
@@ -347,7 +347,7 @@ Final Year Project/
 
 ## Deployment
 
-- **Backend**: Deploy the root `render.yaml` Blueprint to create the Render web service and its PostgreSQL database. For a manual service, use the `backend/` directory and set `DATABASE_URL`, `JWT_SECRET`, `FRONTEND_URL`, and any optional Stripe or Cloudinary variables your deployment uses. Set `RESEND_API_KEY` to enable OTP registration and password-reset emails.
+- **Backend**: Deploy the root `render.yaml` Blueprint to create the Render web service and its PostgreSQL database. For a manual service, use the `backend/` directory and set `DATABASE_URL`, `JWT_SECRET`, `FRONTEND_URL`, and any optional Stripe or Cloudinary variables your deployment uses. Set `MAILJET_API_KEY`, `MAILJET_API_SECRET`, and a verified `MAILJET_FROM_EMAIL` to enable OTP registration and password-reset emails. Mailjet's free plan includes SMTP Relay, with a 6,000-email monthly cap and 200-email daily cap.
 - **Database**: The backend applies `database/schema.sql` on first startup only when the public schema is empty, then runs incremental migrations. It does not seed demo data. Render's free PostgreSQL databases expire after 30 days, so back up or migrate before then.
 - **Frontend**: Deployed on Vercel from the `frontend/` directory. Set `VITE_API_URL` to the Render backend URL in Vercel project env.
 - **CORS**: `backend/server.js` allowlists `localhost:5173`, the Vercel production domain, and any `*.vercel.app` preview build. Add custom domains via the `FRONTEND_URL` env var.
