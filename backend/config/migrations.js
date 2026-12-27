@@ -1,3 +1,5 @@
+const fs = require('fs');
+const path = require('path');
 const { query } = require('./database');
 
 // Idempotent migrations applied on server startup.
@@ -409,12 +411,37 @@ const migrations = [
 ];
 
 async function runStartupMigrations() {
+  const { rows } = await query(`
+    SELECT
+      to_regclass('public.users') AS users_table,
+      EXISTS (
+        SELECT 1
+        FROM information_schema.tables
+        WHERE table_schema = 'public'
+          AND table_type = 'BASE TABLE'
+      ) AS has_tables
+  `);
+
+  if (!rows[0].users_table) {
+    if (rows[0].has_tables) {
+      throw new Error(
+        'Database has tables but no public.users table; refusing to apply the base schema.'
+      );
+    }
+
+    const schemaPath = path.resolve(__dirname, '../../database/schema.sql');
+    const schema = fs.readFileSync(schemaPath, 'utf8');
+    console.log('Empty database detected; applying database/schema.sql');
+    await query(schema);
+  }
+
   for (const m of migrations) {
     try {
       await query(m.sql);
       console.log(`✓ migration applied: ${m.name}`);
     } catch (err) {
       console.error(`✗ migration failed: ${m.name}:`, err.message);
+      throw err;
     }
   }
 }

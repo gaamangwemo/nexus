@@ -347,10 +347,11 @@ Final Year Project/
 
 ## Deployment
 
-- **Backend**: Deployed on Railway. Uses `Procfile` (`web: node server.js`) and `.railwayignore`. Configure all `backend/.env.example` variables (DB URL, JWT secret, Resend, Stripe, Cloudinary, `FRONTEND_URL`, `UPLOADS_DIR` for Railway volume).
-- **Frontend**: Deployed on Vercel from the `frontend/` directory. Set `VITE_API_URL` to the Railway backend URL in Vercel project env.
+- **Backend**: Deploy the root `render.yaml` Blueprint to create the Render web service and its PostgreSQL database. For a manual service, use the `backend/` directory and set `DATABASE_URL`, `JWT_SECRET`, `FRONTEND_URL`, and any optional Resend, Stripe, or Cloudinary variables your deployment uses.
+- **Database**: The backend applies `database/schema.sql` on first startup only when the public schema is empty, then runs incremental migrations. It does not seed demo data. Render's free PostgreSQL databases expire after 30 days, so back up or migrate before then.
+- **Frontend**: Deployed on Vercel from the `frontend/` directory. Set `VITE_API_URL` to the Render backend URL in Vercel project env.
 - **CORS**: `backend/server.js` allowlists `localhost:5173`, the Vercel production domain, and any `*.vercel.app` preview build. Add custom domains via the `FRONTEND_URL` env var.
-- **Stripe Webhook**: Point `/api/payments/webhook` at the Railway URL and register the signing secret as `STRIPE_WEBHOOK_SECRET`.
+- **Stripe Webhook**: Point `/api/payments/webhook` at the Render URL and register the signing secret as `STRIPE_WEBHOOK_SECRET`.
 - **Startup Migrations**: `config/migrations.js` runs idempotent schema migrations on every boot before the cron jobs start.
 
 ## License

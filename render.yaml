@@ -4,6 +4,7 @@ services:
     runtime: node
     rootDir: backend
     plan: free
+    region: oregon
     buildCommand: npm ci
     startCommand: npm start
     healthCheckPath: /api/health/ready
@@ -11,8 +12,17 @@ services:
       - key: NODE_ENV
         value: production
       - key: DATABASE_URL
-        sync: false
+        fromDatabase:
+          name: nexus-db
+          property: connectionString
       - key: JWT_SECRET
         generateValue: true
       - key: FRONTEND_URL
-        sync: false
+        value: https://nexus-blond-one.vercel.app
+
+databases:
+  - name: nexus-db
+    databaseName: nexus
+    user: nexus
+    plan: free
+    region: oregon
