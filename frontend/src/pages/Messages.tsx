@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Search, Send, MoreVertical, Flag, Smile, CheckCheck, Trash2, ExternalLink, CheckCircle } from 'lucide-react';
-import EmojiPicker from 'emoji-picker-react';
+import EmojiPicker, { SkinTonePickerLocation } from 'emoji-picker-react';
 import { useAuth } from '../contexts/AuthContext';
 import axios from 'axios';
 import { markMessagesAsRead, markDirectMessagesAsRead } from '../utils/notificationHelpers';
@@ -985,7 +985,7 @@ export const Messages: React.FC = () => {
                               }}
                               colorScheme="light"
                               previewConfig={{ showPreview: false }}
-                              skinTonePickerLocation="NONE"
+                              skinTonePickerLocation={SkinTonePickerLocation.NONE}
                             />
                           </div>
                         )}
