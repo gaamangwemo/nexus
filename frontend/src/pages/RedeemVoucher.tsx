@@ -54,7 +54,7 @@ const RedeemVoucher: React.FC = () => {
     <div className="min-h-screen flex items-center justify-center px-4 py-12" style={{ background: 'var(--green-50)' }}>
       <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-8">
         <div className="flex items-center gap-3 mb-6">
-          <img src="/images/Node.png" alt="NEXUS" className="w-10 h-10 object-contain" />
+          <img src="/images/node.png" alt="NEXUS" className="w-10 h-10 object-contain" />
           <div>
             <h1 className="text-xl font-bold" style={{ color: 'var(--gray-900)' }}>NEXUS Partner Redemption</h1>
             <p className="text-sm" style={{ color: 'var(--gray-500)' }}>For partner shop staff</p>

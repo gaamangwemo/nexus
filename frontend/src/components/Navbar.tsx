@@ -244,7 +244,7 @@ export const Navbar: React.FC = () => {
               {/* Logo */}
               <Link to="/dashboard" className="flex items-center gap-6">
                 <img 
-                  src="/images/Node.png" 
+                  src="/images/node.png"
                   alt="NEXUS Logo" 
                   className="w-16 h-16 object-contain"
                 />

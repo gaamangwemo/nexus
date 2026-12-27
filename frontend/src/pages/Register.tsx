@@ -125,7 +125,7 @@ export const Register: React.FC = () => {
           <div className="mb-8 text-center">
             <div className="flex justify-center mb-4">
               <img 
-                src="/images/Node.png" 
+                src="/images/node.png"
                 alt="NEXUS Logo" 
                 className="w-16 h-16 object-contain"
               />

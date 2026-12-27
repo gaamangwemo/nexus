@@ -7,7 +7,7 @@ export const Landing: React.FC = () => {
       <header className="px-8 py-4 flex items-center justify-between" style={{ background: '#1e7a46' }}>
         <div className="flex items-center gap-4">
           <img 
-            src="/images/Node.png" 
+            src="/images/node.png"
             alt="NEXUS Logo" 
             className="w-14 h-14 object-contain"
           />
