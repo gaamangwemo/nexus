@@ -66,18 +66,32 @@ export const Register: React.FC = () => {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify(formData),
+        // Don't let a hanging/unreachable API leave the button spinning forever.
+        signal: AbortSignal.timeout(20000),
       });
 
-      const data = await response.json();
+      // The API host can answer with plain text (a proxy, or a backend that is
+      // down), so read the body as text and only parse it when it is JSON.
+      const rawBody = await response.text();
+      let data: { message?: string } = {};
+      let isJson = false;
+      try {
+        data = rawBody ? JSON.parse(rawBody) : {};
+        isJson = true;
+      } catch {
+        isJson = false;
+      }
 
       if (response.ok) {
         setRegistrationEmail(formData.email);
         setShowOTP(true);
+      } else if (isJson && data.message) {
+        setError(data.message);
       } else {
-        setError(data.message || 'Registration failed');
+        setError(`Registration failed (HTTP ${response.status}). The server did not respond correctly — it may be offline.`);
       }
-    } catch (error) {
-      setError('Network error. Please try again.');
+    } catch {
+      setError('Could not reach the server. Please check your connection and try again.');
     } finally {
       setLoading(false);
     }
