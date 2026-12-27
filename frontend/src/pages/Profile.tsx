@@ -127,7 +127,7 @@ export const Profile: React.FC = () => {
       <div className="card mb-8" style={{ boxShadow: 'var(--shadow-md)' }}>
         <div className="flex gap-8 items-start">
           <ProfilePictureUpload
-            currentImage={user?.profilePictureUrl ? (user.profilePictureUrl.includes('cloudinary.com') ? user.profilePictureUrl : user.profilePictureUrl.startsWith('http') ? new URL(user.profilePictureUrl).pathname : user.profilePictureUrl) : undefined}
+            currentImage={user?.profilePictureUrl}
             onImageChange={updateProfilePicture}
             size="lg"
             initials={`${user?.firstName?.[0] || ''}${user?.lastName?.[0] || ''}`}
@@ -550,13 +550,7 @@ export const Profile: React.FC = () => {
                     <div className="flex items-start justify-between mb-4">
                       <div className="flex items-center gap-3">
                         <ProfilePicture
-                          imageUrl={review.reviewer_picture
-                            ? (review.reviewer_picture.includes('cloudinary.com')
-                                ? review.reviewer_picture
-                                : review.reviewer_picture.startsWith('http')
-                                  ? new URL(review.reviewer_picture).pathname
-                                  : review.reviewer_picture)
-                            : undefined}
+                          imageUrl={review.reviewer_picture || undefined}
                           initials={review.reviewer_name?.split(' ').map((n) => n[0]).join('') || '?'}
                           size="sm"
                         />

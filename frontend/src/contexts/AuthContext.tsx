@@ -167,12 +167,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
         const response = await axios.get('/auth/me');
         const userData = response.data.user;
-          
-          // Keep Cloudinary URLs intact, only convert local backend URLs
-          if (userData.profilePictureUrl && userData.profilePictureUrl.startsWith('http') && !userData.profilePictureUrl.includes('cloudinary.com')) {
-            userData.profilePictureUrl = new URL(userData.profilePictureUrl).pathname;
-          }
-          
+
           // Initialize transactions if not present
           if (!userData.transactions) {
             userData.transactions = [
@@ -261,11 +256,6 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         localStorage.setItem('token', userToken);
         axios.defaults.headers.common['Authorization'] = `Bearer ${userToken}`;
         return { mustChangePassword: true, user: userData };
-      }
-      
-      // Keep Cloudinary URLs intact, only convert local backend URLs
-      if (userData.profilePictureUrl && userData.profilePictureUrl.startsWith('http') && !userData.profilePictureUrl.includes('cloudinary.com')) {
-        userData.profilePictureUrl = new URL(userData.profilePictureUrl).pathname;
       }
       
       // Initialize transactions if not present
@@ -411,12 +401,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       try {
         const response = await axios.get('/auth/me');
         const userData = response.data.user;
-        
-        // Keep Cloudinary URLs intact, only convert local backend URLs
-        if (userData.profilePictureUrl && userData.profilePictureUrl.startsWith('http') && !userData.profilePictureUrl.includes('cloudinary.com')) {
-          userData.profilePictureUrl = new URL(userData.profilePictureUrl).pathname;
-        }
-        
+
         // Preserve existing data that might not be in the response
         setUser(prevUser => ({
           ...prevUser!,

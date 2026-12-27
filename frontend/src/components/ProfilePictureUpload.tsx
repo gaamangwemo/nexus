@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Camera, Upload, X } from 'lucide-react';
+import { resolveMediaUrl } from '../utils/mediaUrl';
 
 interface ProfilePictureUploadProps {
   currentImage?: string | null;
@@ -16,6 +17,7 @@ export const ProfilePictureUpload: React.FC<ProfilePictureUploadProps> = ({
 }) => {
   const [isUploading, setIsUploading] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(currentImage || null);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Sync previewUrl with currentImage prop changes
@@ -74,24 +76,10 @@ export const ProfilePictureUpload: React.FC<ProfilePictureUploadProps> = ({
       }
 
       const data = await response.json();
-      
-      // For Cloudinary or any external URLs, use the full URL
-      // Only extract pathname for local backend URLs
-      let imageUrl;
-      if (data.profilePictureUrl.includes('cloudinary.com')) {
-        // Cloudinary URL - use full URL
-        imageUrl = data.profilePictureUrl;
-      } else if (data.profilePictureUrl.startsWith('http')) {
-        // Other HTTP URL - check if it's our backend
-        const url = new URL(data.profilePictureUrl);
-        const isLocalBackend = url.hostname.includes('localhost') || 
-                              url.hostname.includes('railway.app');
-        imageUrl = isLocalBackend ? url.pathname : data.profilePictureUrl;
-      } else {
-        // Relative URL
-        imageUrl = data.profilePictureUrl;
-      }
-      
+
+      // Point upload paths at the backend host so the image actually loads
+      const imageUrl = resolveMediaUrl(data.profilePictureUrl) ?? null;
+
       // Update preview and notify parent
       setPreviewUrl(imageUrl);
       onImageChange(imageUrl);
@@ -135,6 +123,9 @@ export const ProfilePictureUpload: React.FC<ProfilePictureUploadProps> = ({
     }
   };
 
+  const imageSrc = resolveMediaUrl(previewUrl);
+  const showImage = Boolean(imageSrc) && imageSrc !== failedSrc;
+
   const handleUploadClick = () => {
     fileInputRef.current?.click();
   };
@@ -143,18 +134,19 @@ export const ProfilePictureUpload: React.FC<ProfilePictureUploadProps> = ({
     <div className="relative group">
       {/* Profile Picture Display */}
       <div className={`${sizeClasses[size]} bg-gradient-to-br from-accent-100 to-accent-200 dark:from-secondary-600 dark:to-secondary-700 rounded-full flex items-center justify-center border-2 border-accent-200 dark:border-secondary-500 shadow-sm overflow-hidden relative`}>
-        {previewUrl ? (
+        {showImage && imageSrc ? (
           <img
-            src={previewUrl}
+            src={imageSrc}
             alt="Profile"
             className="w-full h-full object-cover"
+            onError={() => setFailedSrc(imageSrc)}
           />
         ) : (
           <span className="text-accent-700 dark:text-secondary-200 font-semibold">
             {initials}
           </span>
         )}
-        
+
         {/* Upload Overlay */}
         <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex items-center justify-center cursor-pointer" onClick={handleUploadClick}>
           {isUploading ? (

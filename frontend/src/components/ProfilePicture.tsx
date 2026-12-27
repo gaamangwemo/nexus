@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
+import { resolveMediaUrl } from '../utils/mediaUrl';
 
 interface ProfilePictureProps {
   imageUrl?: string | null;
@@ -13,11 +14,7 @@ export const ProfilePicture: React.FC<ProfilePictureProps> = ({
   size = 'md',
   className = ''
 }) => {
-  const [imageFailed, setImageFailed] = useState(false);
-
-  useEffect(() => {
-    setImageFailed(false);
-  }, [imageUrl]);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
 
   const sizeClasses = {
     xs: 'w-8 h-8 text-xs',
@@ -28,14 +25,17 @@ export const ProfilePicture: React.FC<ProfilePictureProps> = ({
 
   const baseClasses = `${sizeClasses[size]} bg-gradient-to-br from-accent-100 to-accent-200 dark:from-secondary-600 dark:to-secondary-700 rounded-full flex items-center justify-center border-2 border-accent-200 dark:border-secondary-500 shadow-sm overflow-hidden ${className}`;
 
+  const resolvedImageUrl = resolveMediaUrl(imageUrl);
+  const showImage = Boolean(resolvedImageUrl) && resolvedImageUrl !== failedSrc;
+
   return (
     <div className={baseClasses}>
-      {imageUrl && !imageFailed ? (
+      {showImage && resolvedImageUrl ? (
         <img
-          src={imageUrl}
+          src={resolvedImageUrl}
           alt="Profile"
           className="w-full h-full object-cover"
-          onError={() => setImageFailed(true)}
+          onError={() => setFailedSrc(resolvedImageUrl)}
         />
       ) : (
         <span className="text-accent-700 dark:text-secondary-200 font-semibold">

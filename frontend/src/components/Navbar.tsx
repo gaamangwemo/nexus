@@ -3,6 +3,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useState, useEffect } from 'react';
 import { ChevronDown, ChevronRight, LogOut } from 'lucide-react';
 import { fetchNotificationCounts } from '../utils/notificationHelpers';
+import { resolveMediaUrl } from '../utils/mediaUrl';
 
 export const Navbar: React.FC = () => {
   const { user, logout } = useAuth();
@@ -338,7 +339,7 @@ export const Navbar: React.FC = () => {
                   >
                     {user?.profilePictureUrl ? (
                       <img 
-                        src={user.profilePictureUrl.includes('cloudinary.com') ? user.profilePictureUrl : user.profilePictureUrl.startsWith('http') ? new URL(user.profilePictureUrl).pathname : user.profilePictureUrl} 
+                        src={resolveMediaUrl(user.profilePictureUrl)} 
                         alt={`${user.firstName} ${user.lastName}`}
                         className="w-full h-full object-cover"
                       />

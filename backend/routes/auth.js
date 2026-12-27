@@ -795,7 +795,7 @@ router.post('/upload-profile-picture', authenticateToken, (req, res, next) => {
 
     res.json({
       message: 'Profile picture uploaded successfully',
-      profilePictureUrl
+      profilePictureUrl: getProfilePictureUrl(profilePictureUrl, req)
     });
   } catch (error) {
     console.error('Upload profile picture error:', error);
