@@ -1,8 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Search, Send, MoreVertical, Flag, Smile, CheckCheck, Trash2, ExternalLink, CheckCircle } from 'lucide-react';
-import Picker from '@emoji-mart/react';
-import data from '@emoji-mart/data';
+import EmojiPicker from 'emoji-picker-react';
 import { useAuth } from '../contexts/AuthContext';
 import axios from 'axios';
 import { markMessagesAsRead, markDirectMessagesAsRead } from '../utils/notificationHelpers';
@@ -979,15 +978,14 @@ export const Messages: React.FC = () => {
                         </button>
                         {showEmojiPicker && (
                           <div className="absolute bottom-12 right-0 z-50">
-                            <Picker
-                              data={data}
-                              onEmojiSelect={(emoji: { native: string }) => {
-                                setNewMessage(prev => prev + emoji.native);
+                            <EmojiPicker
+                              onEmojiClick={(emoji) => {
+                                setNewMessage(prev => prev + emoji.emoji);
                                 setShowEmojiPicker(false);
                               }}
-                              theme="light"
-                              previewPosition="none"
-                              skinTonePosition="none"
+                              colorScheme="light"
+                              previewConfig={{ showPreview: false }}
+                              skinTonePickerLocation="NONE"
                             />
                           </div>
                         )}
