@@ -347,65 +347,12 @@ Final Year Project/
 
 ## Deployment
 
-- **Backend**: Create a Render Blueprint from the repository-root `render.yaml`. It deploys `backend/` with `npm ci` and `npm start`. Set `DATABASE_URL` to a PostgreSQL database and `FRONTEND_URL` to the Vercel site origin; Render generates `JWT_SECRET`.
-- **Frontend**: Deployed on Vercel from the `frontend/` directory. Set `VITE_API_URL` to `https://<render-service>.onrender.com/api` in Vercel project env.
+- **Backend**: Deployed on Railway. Uses `Procfile` (`web: node server.js`) and `.railwayignore`. Configure all `backend/.env.example` variables (DB URL, JWT secret, Resend, Stripe, Cloudinary, `FRONTEND_URL`, `UPLOADS_DIR` for Railway volume).
+- **Frontend**: Deployed on Vercel from the `frontend/` directory. Set `VITE_API_URL` to the Railway backend URL in Vercel project env.
 - **CORS**: `backend/server.js` allowlists `localhost:5173`, the Vercel production domain, and any `*.vercel.app` preview build. Add custom domains via the `FRONTEND_URL` env var.
-- **Free-tier limits**: Render free services spin down when idle, and their local filesystem is ephemeral. Transcript uploads need persistent/object storage; configure Cloudinary for persistent profile pictures.
+- **Stripe Webhook**: Point `/api/payments/webhook` at the Railway URL and register the signing secret as `STRIPE_WEBHOOK_SECRET`.
 - **Startup Migrations**: `config/migrations.js` runs idempotent schema migrations on every boot before the cron jobs start.
-
-## Local Development
-
-### Prerequisites
-
-- Node.js 18 or later
-- PostgreSQL running locally on port `5432`
-
-### Configure the backend
-
-Create `backend/.env` from `backend/.env.example`, then set the local database values and your PostgreSQL password:
-
-```env
-NODE_ENV=development
-PORT=5000
-FRONTEND_URL=http://localhost:5173
-DB_HOST=localhost
-DB_PORT=5432
-DB_NAME=nexus_db
-DB_USER=postgres
-DB_PASSWORD=your_local_postgres_password
-DATABASE_URL=
-JWT_SECRET=replace_with_a_long_random_local_secret
-```
-
-Leave `DATABASE_URL` empty for local development; when set, it takes precedence over the local `DB_*` settings. Keep `.env` files private and do not commit them. Resend credentials are only needed for email verification and password reset.
-
-### Create the database and start the app
-
-From the project root, install the database setup dependencies and initialize the schema with sample accounts:
-
-```powershell
-cd database
-npm ci
-npm run setup
-```
-
-Start the backend and frontend in separate terminals:
-
-```powershell
-cd backend
-npm ci
-npm run dev
-```
-
-```powershell
-cd frontend
-npm ci
-npm run dev
-```
-
-Open [http://localhost:5173](http://localhost:5173). The API health check is at [http://localhost:5000/api/health](http://localhost:5000/api/health).
-
-The sample accounts use emails such as `202200001@ub.ac.bw` and the password `password`. These credentials are for local development only; change or remove them before using a non-local environment.
 
 ## License
 This project is part of a BSc Computer Science Final Year Project at the University of Botswana.
+
