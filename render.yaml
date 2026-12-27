@@ -19,6 +19,8 @@ services:
         generateValue: true
       - key: FRONTEND_URL
         value: https://nexus-blond-one.vercel.app
+      - key: RESEND_API_KEY
+        sync: false
 
 databases:
   - name: nexus-db

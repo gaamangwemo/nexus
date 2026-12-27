@@ -347,7 +347,7 @@ Final Year Project/
 
 ## Deployment
 
-- **Backend**: Deploy the root `render.yaml` Blueprint to create the Render web service and its PostgreSQL database. For a manual service, use the `backend/` directory and set `DATABASE_URL`, `JWT_SECRET`, `FRONTEND_URL`, and any optional Resend, Stripe, or Cloudinary variables your deployment uses.
+- **Backend**: Deploy the root `render.yaml` Blueprint to create the Render web service and its PostgreSQL database. For a manual service, use the `backend/` directory and set `DATABASE_URL`, `JWT_SECRET`, `FRONTEND_URL`, and any optional Stripe or Cloudinary variables your deployment uses. Set `RESEND_API_KEY` to enable OTP registration and password-reset emails.
 - **Database**: The backend applies `database/schema.sql` on first startup only when the public schema is empty, then runs incremental migrations. It does not seed demo data. Render's free PostgreSQL databases expire after 30 days, so back up or migrate before then.
 - **Frontend**: Deployed on Vercel from the `frontend/` directory. Set `VITE_API_URL` to the Render backend URL in Vercel project env.
 - **CORS**: `backend/server.js` allowlists `localhost:5173`, the Vercel production domain, and any `*.vercel.app` preview build. Add custom domains via the `FRONTEND_URL` env var.

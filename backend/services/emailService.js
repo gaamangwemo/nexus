@@ -9,12 +9,20 @@ class EmailService {
       console.error('WARNING: Email service will not work. Please add RESEND_API_KEY to .env file');
     }
     
-    this.resend = new Resend(process.env.RESEND_API_KEY);
+    this.resend = process.env.RESEND_API_KEY
+      ? new Resend(process.env.RESEND_API_KEY)
+      : null;
     this.fromEmail = process.env.RESEND_FROM_EMAIL || 'NEXUS <onboarding@resend.dev>';
   }
 
   // Send OTP email
   async sendOTPEmail(recipientEmail, otpCode, purpose = 'email_verification') {
+    if (!this.resend) {
+      const error = 'Email service is not configured: RESEND_API_KEY is missing';
+      console.error(error);
+      return { success: false, error };
+    }
+
     const subject = this.getEmailSubject(purpose);
     const htmlContent = this.getEmailTemplate(otpCode, purpose);
 
@@ -166,6 +174,12 @@ class EmailService {
 
   // Send password reset email with temporary password
   async sendPasswordResetEmail(recipientEmail, userName, temporaryPassword) {
+    if (!this.resend) {
+      const error = 'Email service is not configured: RESEND_API_KEY is missing';
+      console.error(error);
+      return { success: false, error };
+    }
+
     const subject = 'NEXUS - Your Password Has Been Reset';
     const htmlContent = this.getPasswordResetTemplate(userName, temporaryPassword);
 
