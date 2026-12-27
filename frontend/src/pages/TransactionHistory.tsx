@@ -18,7 +18,6 @@ interface Transaction {
 interface TransactionSummary {
   totalEarned: number;
   totalSpent: number;
-  totalPurchased: number;
   currentBalance: number;
 }
 
@@ -28,7 +27,7 @@ export const TransactionHistory: React.FC = () => {
   const [summary, setSummary] = useState<TransactionSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [filter, setFilter] = useState<'all' | 'earned' | 'purchased' | 'spent'>('all');
+  const [filter, setFilter] = useState<'all' | 'earned' | 'spent'>('all');
 
   // Fetch transactions and summary on component mount
   useEffect(() => {
@@ -107,7 +106,7 @@ export const TransactionHistory: React.FC = () => {
           </div>
 
           {/* Summary Statistics */}
-          <div className="grid grid-cols-3 gap-4 mb-6">
+          <div className="grid grid-cols-2 gap-4 mb-6">
             <div 
               onClick={() => setFilter(filter === 'earned' ? 'all' : 'earned')}
               className={`bg-white rounded-xl p-6 border cursor-pointer transition-all duration-200 hover:shadow-lg hover:-translate-y-1 ${filter === 'earned' ? 'border-green-500 ring-2 ring-green-200' : 'border-gray-200'}`}
@@ -119,20 +118,6 @@ export const TransactionHistory: React.FC = () => {
                 </div>
                 <div className="w-12 h-12 border-2 border-green-600 rounded-full flex items-center justify-center">
                   <span className="text-2xl text-green-600">↓</span>
-                </div>
-              </div>
-            </div>
-            <div 
-              onClick={() => setFilter(filter === 'purchased' ? 'all' : 'purchased')}
-              className={`bg-white rounded-xl p-6 border cursor-pointer transition-all duration-200 hover:shadow-lg hover:-translate-y-1 ${filter === 'purchased' ? 'border-blue-500 ring-2 ring-blue-200' : 'border-gray-200'}`}
-            >
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm text-gray-600 mb-1">Credits Purchased</p>
-                  <p className="text-3xl font-bold text-blue-600">+{Number(summary.totalPurchased || 0).toFixed(2)}</p>
-                </div>
-                <div className="w-12 h-12 border-2 border-blue-600 rounded-full flex items-center justify-center">
-                  <span className="text-2xl text-blue-600">★</span>
                 </div>
               </div>
             </div>
@@ -158,10 +143,9 @@ export const TransactionHistory: React.FC = () => {
               <span className="text-sm text-gray-600">Showing:</span>
               <span className={`inline-flex items-center px-3 py-1 rounded-full text-sm font-medium border ${
                 filter === 'earned' ? 'border-green-500 text-green-700' :
-                filter === 'purchased' ? 'border-blue-500 text-blue-700' :
                 'border-red-500 text-red-700'
               }`}>
-                {filter === 'earned' ? 'Credits Earned' : filter === 'purchased' ? 'Credits Purchased' : 'Total Spent'}
+                {filter === 'earned' ? 'Credits Earned' : 'Total Spent'}
                 <button 
                   onClick={() => setFilter('all')}
                   className="ml-2 text-xs hover:opacity-75"
@@ -191,8 +175,7 @@ export const TransactionHistory: React.FC = () => {
               {(() => {
                 const filteredTransactions = transactions.filter(tx => {
                   if (filter === 'all') return true;
-                  if (filter === 'purchased') return tx.transactionType === 'purchase' || tx.transactionType === 'welcome_bonus' || tx.transactionType === 'opening_balance';
-                  if (filter === 'earned') return tx.type === 'earned' && tx.transactionType !== 'purchase' && tx.transactionType !== 'welcome_bonus' && tx.transactionType !== 'opening_balance';
+                  if (filter === 'earned') return tx.type === 'earned';
                   if (filter === 'spent') return tx.type === 'spent';
                   return true;
                 });
@@ -216,9 +199,8 @@ export const TransactionHistory: React.FC = () => {
                 const balanceAfter = summary ? Number(summary.currentBalance || 0) - creditsFromNewerTransactions : 0;
                 const balanceBefore = balanceAfter - Number(tx.credits || 0);
                 
-                // Determine display category: purchased (blue), earned (green), or spent (red)
-                const isPurchased = tx.transactionType === 'purchase' || tx.transactionType === 'welcome_bonus' || tx.transactionType === 'opening_balance';
-                const isEarned = tx.type === 'earned' && !isPurchased;
+                // Determine display category: earned (green) or spent (red)
+                const isEarned = tx.type === 'earned';
                 const isSpent = tx.type === 'spent';
                 
                 return (
@@ -231,18 +213,16 @@ export const TransactionHistory: React.FC = () => {
                       <div className={`w-12 h-12 rounded-full flex items-center justify-center text-xl font-bold border-2 ${
                         isEarned
                           ? "border-green-600 text-green-600" 
-                          : isPurchased
-                            ? "border-blue-600 text-blue-600"
-                            : "border-red-600 text-red-600"
+                          : "border-red-600 text-red-600"
                       }`}>
                         {isSpent ? "↑" : "↓"}
                       </div>
                       <div className="flex-1">
                         <div className="flex items-center gap-2 mb-1">
                           <span className={`text-base font-semibold ${
-                            isEarned ? "text-green-700" : isPurchased ? "text-blue-700" : "text-red-700"
+                            isEarned ? "text-green-700" : "text-red-700"
                           }`}>
-                            {isEarned ? "Incoming Credit" : isPurchased ? "Credits Purchased" : "Outgoing Credit"}
+                            {isEarned ? "Incoming Credit" : "Outgoing Credit"}
                           </span>
                           <span className="text-xs text-gray-500">•</span>
                           <span className="text-xs text-gray-500">{tx.date}</span>
@@ -250,7 +230,7 @@ export const TransactionHistory: React.FC = () => {
                         
                         {tx.partnerName && (
                           <div className="text-sm text-gray-700 mb-2">
-                            {isPurchased ? "Via: " : isEarned ? "From: " : "To: "}
+                            {isEarned ? "From: " : "To: "}
                             <span className="font-medium">{tx.partnerName}</span>
                           </div>
                         )}
@@ -266,10 +246,8 @@ export const TransactionHistory: React.FC = () => {
                     <div className="text-right ml-4">
                       <div className={`text-2xl font-bold ${
                         isEarned
-                          ? 'text-green-600' 
-                          : isPurchased
-                            ? 'text-blue-600'
-                            : 'text-red-600'
+                          ? 'text-green-600'
+                          : 'text-red-600'
                       }`}>
                         {isSpent ? "-" : "+"}{Number(Math.abs(tx.credits)).toFixed(2)}
                       </div>

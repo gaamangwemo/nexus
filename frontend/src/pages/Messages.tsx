@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Search, Send, MoreVertical, Flag, Smile, CheckCheck, Trash2, ExternalLink } from 'lucide-react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Search, Send, MoreVertical, Flag, Smile, CheckCheck, Trash2, ExternalLink, CheckCircle } from 'lucide-react';
 import Picker from '@emoji-mart/react';
 import data from '@emoji-mart/data';
 import { useAuth } from '../contexts/AuthContext';
@@ -20,6 +20,7 @@ interface Message {
 interface Conversation {
   id: number;
   exchangeId: string | null;
+  requesterId: string | null;
   exchangeStatus?: string | null;
   cycleId?: string | null;
   cycleStatus?: string | null;
@@ -33,13 +34,51 @@ interface Conversation {
   skill: string;
   lastMessage: string;
   lastMessageTime: string;
+  lastMessageAt: number;
   unreadCount: number;
   messages: Message[];
 }
 
+interface ExchangeSession {
+  id: number;
+  exchange_request_id: number;
+  session_index: number;
+  credit_share: number | string;
+  mentor_confirmed: boolean;
+  learner_confirmed: boolean;
+  status: string;
+}
+
+interface PresenceStatus {
+  userId: string;
+  online: boolean;
+  lastActiveAt: string | null;
+}
+
+const formatPresenceText = (presence: PresenceStatus | undefined, now: number) => {
+  if (!presence) return 'Checking status...';
+  if (presence.online) return 'Online';
+  if (!presence.lastActiveAt) return 'Offline';
+
+  const lastActiveTime = new Date(presence.lastActiveAt).getTime();
+  if (!Number.isFinite(lastActiveTime)) return 'Offline';
+
+  const elapsedMinutes = Math.max(0, Math.floor((now - lastActiveTime) / 60000));
+  if (elapsedMinutes < 1) return 'Active just now';
+  if (elapsedMinutes < 60) return `Active ${elapsedMinutes}m ago`;
+
+  const elapsedHours = Math.floor(elapsedMinutes / 60);
+  if (elapsedHours < 24) return `Active ${elapsedHours}h ago`;
+
+  const elapsedDays = Math.floor(elapsedHours / 24);
+  if (elapsedDays < 7) return `Active ${elapsedDays}d ago`;
+  return `Active ${new Date(lastActiveTime).toLocaleDateString()}`;
+};
+
 export const Messages: React.FC = () => {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const [searchParams] = useSearchParams();
+  const { user, presenceSocket } = useAuth();
   const { toasts, success, error, removeToast } = useToast();
   const [selectedConversation, setSelectedConversation] = useState<number | null>(null);
   const [newMessage, setNewMessage] = useState('');
@@ -52,6 +91,8 @@ export const Messages: React.FC = () => {
   const [reportedMemberId, setReportedMemberId] = useState('');
   const [isSubmittingReport, setIsSubmittingReport] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [presenceByUserId, setPresenceByUserId] = useState<Record<string, PresenceStatus>>({});
+  const [presenceNow, setPresenceNow] = useState(Date.now());
 
   // Mark all messages as read when page loads
   useEffect(() => {
@@ -84,9 +125,11 @@ export const Messages: React.FC = () => {
             }));
 
             const lastMessage = messages[messages.length - 1];
+            const lastMessageData = messagesResponse.data[messagesResponse.data.length - 1];
             return {
               id: index + 1,
-              exchangeId: conv.exchange_id || null,
+              exchangeId: conv.exchange_id ? String(conv.exchange_id) : null,
+              requesterId: conv.requester_id || null,
               exchangeStatus: conv.exchange_status || null,
               cycleId: null,
               cycleStatus: null,
@@ -98,6 +141,9 @@ export const Messages: React.FC = () => {
               skill: conv.skill_title || 'Direct Message',
               lastMessage: lastMessage?.content || conv.initial_message || conv.last_message || 'No messages yet',
               lastMessageTime: lastMessage ? lastMessage.timestamp : 'Just now',
+              lastMessageAt: lastMessageData
+                ? new Date(lastMessageData.created_at).getTime()
+                : conv.created_at ? new Date(conv.created_at).getTime() : 0,
               unreadCount: 0,
               messages
             };
@@ -120,12 +166,14 @@ export const Messages: React.FC = () => {
               isRead: msg.is_read
             }));
             const lastMsg = messages[messages.length - 1];
+            const lastMessageData = msgRes.data[msgRes.data.length - 1];
             const groupName = `${gc.cycle_length}-Person Exchange Group`;
             const memberNames: string[] = Array.isArray(gc.member_names) ? gc.member_names : [];
             const memberDetails: { id: string; name: string }[] = Array.isArray(gc.member_details) ? gc.member_details : [];
             return {
               id: formattedConversations.length + index + 1,
               exchangeId: null,
+              requesterId: null,
               exchangeStatus: null,
               cycleId: gc.cycle_id,
               cycleStatus: gc.cycle_status || null,
@@ -139,13 +187,17 @@ export const Messages: React.FC = () => {
               skill: `${gc.teach_skill} ↔ ${gc.learn_skill}`,
               lastMessage: lastMsg?.content || 'Group chat started',
               lastMessageTime: lastMsg ? lastMsg.timestamp : 'Just now',
+              lastMessageAt: lastMessageData
+                ? new Date(lastMessageData.created_at).getTime()
+                : gc.last_message_at ? new Date(gc.last_message_at).getTime() : 0,
               unreadCount: Number(gc.unread_count || 0),
               messages
             };
           })
         );
 
-        const all = [...formattedConversations, ...groupConversations];
+        const all = [...formattedConversations, ...groupConversations]
+          .sort((a, b) => b.lastMessageAt - a.lastMessageAt);
         setConversations(all);
         
         if (all.length > 0 && selectedConversation === null) {
@@ -159,12 +211,113 @@ export const Messages: React.FC = () => {
     loadConversations();
   }, [user]); // Removed selectedConversation dependency to prevent reload on selection change
 
-  const filteredConversations = conversations.filter(conv =>
-    conv.partnerName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    conv.skill.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  useEffect(() => {
+    if (!presenceSocket || !user) return;
+
+    const userIds = [...new Set(conversations.flatMap((conversation) =>
+      conversation.isGroup
+        ? (conversation.groupMemberDetails || []).map((member) => member.id)
+        : [conversation.partnerId]
+    ))].filter((id) => id !== user.id);
+
+    const watchPresence = () => {
+      presenceSocket.emit('presence:watch', userIds, (response: {
+        statuses?: PresenceStatus[];
+        error?: string;
+      }) => {
+        if (response.error) {
+          console.error('Failed to load presence:', response.error);
+          return;
+        }
+
+        setPresenceByUserId((current) => ({
+          ...current,
+          ...(response.statuses || []).reduce<Record<string, PresenceStatus>>((statuses, status) => {
+            statuses[status.userId] = status;
+            return statuses;
+          }, {})
+        }));
+      });
+    };
+
+    const handlePresenceUpdate = (status: PresenceStatus) => {
+      setPresenceByUserId((current) => ({
+        ...current,
+        [status.userId]: status
+      }));
+    };
+
+    presenceSocket.on('connect', watchPresence);
+    presenceSocket.on('presence:update', handlePresenceUpdate);
+    if (presenceSocket.connected) watchPresence();
+
+    return () => {
+      presenceSocket.off('connect', watchPresence);
+      presenceSocket.off('presence:update', handlePresenceUpdate);
+    };
+  }, [conversations, presenceSocket, user]);
+
+  useEffect(() => {
+    const intervalId = window.setInterval(() => setPresenceNow(Date.now()), 60000);
+    return () => window.clearInterval(intervalId);
+  }, []);
+
+  const filteredConversations = [...conversations]
+    .sort((a, b) => b.lastMessageAt - a.lastMessageAt)
+    .filter(conv =>
+      conv.partnerName.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      conv.skill.toLowerCase().includes(searchTerm.toLowerCase())
+    );
 
   const currentConversation = conversations.find(conv => conv.id === selectedConversation);
+  const requestedExchangeId = searchParams.get('exchange');
+  const currentExchangeId = currentConversation?.exchangeId || null;
+  const isExchangeLearner = Boolean(
+    currentConversation?.exchangeId &&
+    currentConversation.requesterId === user?.id
+  );
+
+  const [exchangeSessions, setExchangeSessions] = useState<ExchangeSession[]>([]);
+  const [releasingSessionId, setReleasingSessionId] = useState<number | null>(null);
+  const confirmedExchangeSessions = exchangeSessions.filter((session) =>
+    String(session.exchange_request_id) === currentExchangeId &&
+    (session.mentor_confirmed || session.status === 'completed')
+  );
+
+  useEffect(() => {
+    if (!requestedExchangeId) return;
+    const matchingConversation = conversations.find(
+      (conversation) => conversation.exchangeId === requestedExchangeId
+    );
+    if (matchingConversation) {
+      setSelectedConversation(matchingConversation.id);
+    }
+  }, [requestedExchangeId, conversations]);
+
+  useEffect(() => {
+    if (!currentExchangeId) {
+      setExchangeSessions([]);
+      return;
+    }
+
+    let active = true;
+    setExchangeSessions([]);
+    const fetchExchangeSessions = async () => {
+      try {
+        const response = await axios.get(`/exchanges/${currentExchangeId}/sessions`);
+        if (active) setExchangeSessions(response.data);
+      } catch (err) {
+        console.error('Error fetching exchange sessions for chat:', err);
+      }
+    };
+
+    fetchExchangeSessions();
+    const intervalId = window.setInterval(fetchExchangeSessions, 5000);
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+    };
+  }, [currentExchangeId]);
 
   // Mark messages as read when a conversation is selected
   useEffect(() => {
@@ -227,7 +380,10 @@ export const Messages: React.FC = () => {
                 ...conv,
                 messages,
                 lastMessage: lastMessage.content,
-                lastMessageTime: lastMessage.timestamp
+                lastMessageTime: lastMessage.timestamp,
+                lastMessageAt: new Date(
+                  messagesResponse.data[messagesResponse.data.length - 1].created_at
+                ).getTime()
               };
             }
             return conv;
@@ -239,6 +395,31 @@ export const Messages: React.FC = () => {
       } catch (error) {
         console.error('Error sending message:', error);
       }
+    }
+  };
+
+  const handleReleaseSessionCredits = async (session: ExchangeSession) => {
+    if (!isExchangeLearner || releasingSessionId !== null) return;
+
+    setReleasingSessionId(session.id);
+    try {
+      const response = await axios.post(`/exchanges/sessions/${session.id}/release`);
+      setExchangeSessions((current) =>
+        current.map((currentSession) =>
+          currentSession.id === session.id
+            ? { ...currentSession, ...response.data.session }
+            : currentSession
+        )
+      );
+      success(`Credits released for Session ${session.session_index}.`);
+    } catch (err: unknown) {
+      console.error('Error releasing session credits:', err);
+      const message = axios.isAxiosError<{ message?: string }>(err)
+        ? err.response?.data?.message
+        : undefined;
+      error(message || 'Failed to release session credits');
+    } finally {
+      setReleasingSessionId(null);
     }
   };
 
@@ -277,7 +458,10 @@ export const Messages: React.FC = () => {
               ...conv,
               messages,
               lastMessage: lastMessage?.content || 'Message deleted',
-              lastMessageTime: lastMessage?.timestamp || 'Just now'
+              lastMessageTime: lastMessage?.timestamp || 'Just now',
+              lastMessageAt: messagesResponse.data.length > 0
+                ? new Date(messagesResponse.data[messagesResponse.data.length - 1].created_at).getTime()
+                : 0
             };
           }
           return conv;
@@ -413,16 +597,8 @@ export const Messages: React.FC = () => {
   return (
     <>
       <ToastContainer toasts={toasts} onRemove={removeToast} />
-      <div className="max-w-7xl mx-auto px-12 py-16">
-      {/* Header */}
-      <div className="mb-8">
-        <h1 className="text-4xl font-semibold mb-4 tracking-tighter" style={{ color: 'var(--gray-900)' }}>
-          Messages
-        </h1>
-      </div>
-
-      {/* Messages Interface */}
-      <div className="rounded-2xl shadow-sm overflow-hidden" style={{ height: '600px', background: 'var(--green-50)' }}>
+      <div className="max-w-7xl mx-auto px-12 pt-8 pb-16">
+      <div className="rounded-2xl border border-gray-300 shadow-sm overflow-hidden" style={{ height: '600px', background: 'var(--green-50)' }}>
         <div className="flex h-full">
           {/* Conversations Sidebar */}
           <div className="w-1/3 flex flex-col" style={{ background: 'var(--white)', borderRight: '1px solid var(--gray-100)' }}>
@@ -507,13 +683,45 @@ export const Messages: React.FC = () => {
                         {conversation.isGroup && (
                           <span className="absolute -bottom-0.5 -right-0.5 text-xs px-1 rounded-full font-bold" style={{ background: 'var(--green-400)', color: 'white', fontSize: '9px' }}>GRP</span>
                         )}
+                        {!conversation.isGroup && presenceByUserId[conversation.partnerId]?.online && (
+                          <span
+                            className="absolute bottom-0 right-0 w-3 h-3 rounded-full border-2"
+                            style={{ background: 'var(--green-400)', borderColor: 'var(--white)' }}
+                            title="Online"
+                          />
+                        )}
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between mb-1">
                           <h3 className="font-semibold truncate" style={{ color: 'var(--gray-900)' }}>{conversation.partnerName}</h3>
                           <span style={{ fontSize: 'var(--text-xs)', color: 'var(--gray-400)' }}>{conversation.lastMessageTime}</span>
                         </div>
-                        <p className="truncate" style={{ fontSize: 'var(--text-sm)', color: 'var(--gray-400)' }}>{conversation.skill}</p>
+                        {!conversation.isGroup && (
+                          <p className="truncate" style={{
+                            fontSize: 'var(--text-xs)',
+                            color: presenceByUserId[conversation.partnerId]?.online ? 'var(--green-600)' : 'var(--gray-400)'
+                          }}>
+                            {formatPresenceText(presenceByUserId[conversation.partnerId], presenceNow)}
+                          </p>
+                        )}
+                        <p className="truncate" style={{ fontSize: 'var(--text-sm)', color: 'var(--gray-400)' }}>
+                          {conversation.skill}
+                          {conversation.exchangeId && (
+                            <span style={{ fontSize: 'var(--text-xs)' }}> · #{conversation.exchangeId}</span>
+                          )}
+                          {conversation.exchangeStatus && conversation.exchangeStatus !== 'accepted' && conversation.exchangeStatus !== 'in_progress' && (
+                            <span
+                              className="ml-1 px-1.5 py-0.5 rounded"
+                              style={{
+                                fontSize: 'var(--text-xs)',
+                                background: conversation.exchangeStatus === 'terminated' ? '#fee2e2' : 'var(--gray-100)',
+                                color: conversation.exchangeStatus === 'terminated' ? '#991b1b' : 'var(--gray-600)'
+                              }}
+                            >
+                              {conversation.exchangeStatus.charAt(0).toUpperCase() + conversation.exchangeStatus.slice(1)}
+                            </span>
+                          )}
+                        </p>
                         <p className="truncate" style={{ fontSize: 'var(--text-xs)', color: 'var(--gray-400)' }}>{conversation.lastMessage}</p>
                       </div>
                       {conversation.unreadCount > 0 && (
@@ -561,6 +769,25 @@ export const Messages: React.FC = () => {
                         {currentConversation.isGroup && currentConversation.groupMembers && currentConversation.groupMembers.length > 0 && (
                           <p className="text-xs mt-0.5" style={{ color: 'rgba(255,255,255,0.7)' }}>{currentConversation.groupMembers.join(' · ')}</p>
                         )}
+                        {currentConversation.isGroup ? (
+                          currentConversation.groupMemberDetails && currentConversation.groupMemberDetails.length > 0 && (
+                            <p className="text-xs mt-0.5" style={{ color: 'rgba(255,255,255,0.7)' }}>
+                              {currentConversation.groupMemberDetails.filter((member) => presenceByUserId[member.id]?.online).length} online
+                            </p>
+                          )
+                        ) : (
+                          <div className="flex items-center gap-1.5 text-xs mt-0.5" style={{ color: 'rgba(255,255,255,0.8)' }}>
+                            <span
+                              className="w-2 h-2 rounded-full"
+                              style={{
+                                background: presenceByUserId[currentConversation.partnerId]?.online
+                                  ? 'var(--green-400)'
+                                  : 'rgba(255,255,255,0.5)'
+                              }}
+                            />
+                            {formatPresenceText(presenceByUserId[currentConversation.partnerId], presenceNow)}
+                          </div>
+                        )}
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
@@ -582,11 +809,11 @@ export const Messages: React.FC = () => {
                           onClick={() => navigate(`/sync-exchange/${currentConversation.cycleId}`)}
                           className="px-3 py-1.5 rounded-lg font-medium text-sm flex items-center gap-2 transition-all"
                           style={{ background: 'var(--white)', color: 'var(--green-800)' }}
-                          title="Open Sync Workspace"
+                          title="Open Workspace"
                           onMouseEnter={(e) => e.currentTarget.style.background = 'var(--green-50)'}
                           onMouseLeave={(e) => e.currentTarget.style.background = 'var(--white)'}>
                           <ExternalLink className="w-4 h-4" />
-                          Sync Workspace
+                          Workspace
                         </button>
                       )}
                       {/* Hide report button for NEXUS Admin */}
@@ -624,6 +851,56 @@ export const Messages: React.FC = () => {
                     </div>
                   </div>
                 </div>
+
+                {confirmedExchangeSessions.length > 0 && (
+                  <div className="max-h-40 space-y-2 overflow-y-auto border-b border-green-200 bg-green-50 p-3">
+                    {confirmedExchangeSessions.map((session) => {
+                      const canReleaseCredits = isExchangeLearner &&
+                        session.mentor_confirmed &&
+                        !session.learner_confirmed &&
+                        session.status !== 'completed';
+
+                      return (
+                        <div
+                          key={`session-${session.id}`}
+                          className="flex items-center justify-between gap-3 rounded-lg border border-green-200 bg-white p-3"
+                        >
+                          <div className="flex min-w-0 items-start gap-2">
+                            <CheckCircle className="mt-0.5 h-4 w-4 shrink-0 text-green-600" />
+                            <div>
+                              <p className="text-sm font-semibold text-gray-900">
+                                Session {session.session_index} marked complete
+                              </p>
+                              {canReleaseCredits ? (
+                                <p className="text-xs text-gray-600">
+                                  Confirm to release {Number(session.credit_share).toFixed(3)} credits.
+                                </p>
+                              ) : session.status === 'completed' ? (
+                                <p className="text-xs text-gray-600">
+                                  Credits released: {Number(session.credit_share).toFixed(3)}
+                                </p>
+                              ) : (
+                                <p className="text-xs text-gray-600">
+                                  Waiting for the learner to release credits.
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                          {canReleaseCredits && (
+                            <button
+                              type="button"
+                              onClick={() => handleReleaseSessionCredits(session)}
+                              disabled={releasingSessionId !== null}
+                              className="shrink-0 rounded-lg bg-[var(--green-800)] px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-[var(--green-700)] disabled:cursor-not-allowed disabled:opacity-60"
+                            >
+                              {releasingSessionId === session.id ? 'Releasing...' : 'Release credits'}
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
 
                 {/* Messages */}
                 <div className="flex-1 overflow-y-auto p-4 space-y-4">

@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
-import { Search, UserX, Trash2, AlertCircle, CheckCircle, XCircle, UserPlus, Shield } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Search, UserX, Trash2, AlertCircle, CheckCircle, XCircle, UserPlus } from 'lucide-react';
 import { useToast, ToastContainer } from '../components/Toast';
+import { CreateAdminSlider } from '../components/CreateAdminSlider';
 
 interface User {
   id: string;
@@ -14,6 +16,7 @@ interface User {
 }
 
 export const Admin: React.FC = () => {
+  const navigate = useNavigate();
   const { toasts, success, error, removeToast } = useToast();
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
@@ -21,9 +24,6 @@ export const Admin: React.FC = () => {
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [showSuspendModal, setShowSuspendModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
-  const [adminUsername, setAdminUsername] = useState('');
-  const [adminPassword, setAdminPassword] = useState('');
-  const [adminConfirmPassword, setAdminConfirmPassword] = useState('');
 
   // Fetch all users
   useEffect(() => {
@@ -40,12 +40,20 @@ export const Admin: React.FC = () => {
         }
       });
       
-      if (response.ok) {
+      if (!response.ok) {
         const data = await response.json();
-        setUsers(data);
-      } else {
-        error('Failed to fetch users');
+        if (response.status === 401 && data.message === 'Token expired') {
+          localStorage.removeItem('adminToken');
+          localStorage.removeItem('adminUser');
+          navigate('/admin', { replace: true });
+          return;
+        }
+        error(data.error || data.message || `Failed to fetch users (${response.status})`);
+        return;
       }
+
+      const data = await response.json();
+      setUsers(data);
     } catch (err) {
       console.error('Error fetching users:', err);
       error('Error loading users');
@@ -119,19 +127,8 @@ export const Admin: React.FC = () => {
     }
   };
 
-  const handleCreateAdmin = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    if (adminPassword !== adminConfirmPassword) {
-      error('Passwords do not match');
-      return;
-    }
-
-    if (adminPassword.length < 6) {
-      error('Password must be at least 6 characters');
-      return;
-    }
-
+  // Validation (length, matching passwords) happens step by step in the slider
+  const handleCreateAdmin = async (adminUsername: string, adminPassword: string): Promise<boolean> => {
     try {
       const token = localStorage.getItem('adminToken');
       const response = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000/api'}/admin/create-admin`, {
@@ -147,15 +144,14 @@ export const Admin: React.FC = () => {
 
       if (response.ok) {
         success(`Admin account created: ${adminUsername}`);
-        setAdminUsername('');
-        setAdminPassword('');
-        setAdminConfirmPassword('');
-      } else {
-        error(data.error || 'Failed to create admin account');
+        return true;
       }
+      error(data.error || data.message || 'Failed to create admin account');
+      return false;
     } catch (err) {
       console.error('Error creating admin:', err);
       error('Error creating admin account');
+      return false;
     }
   };
 
@@ -261,102 +257,6 @@ export const Admin: React.FC = () => {
               </div>
             </div>
           </div>
-        </div>
-
-        {/* Create Admin Form */}
-        <div 
-          className="rounded-lg p-8 mb-8"
-          style={{ 
-            background: 'var(--white)',
-            border: '1px solid var(--gray-200)'
-          }}
-        >
-          <div className="flex items-center gap-3 mb-6">
-            <div 
-              className="w-12 h-12 rounded-full flex items-center justify-center"
-              style={{ background: 'var(--white)', border: '1px solid var(--gray-200)' }}
-            >
-              <UserPlus className="w-6 h-6" style={{ color: 'var(--green-800)' }} />
-            </div>
-            <div>
-              <h2 className="text-xl font-bold" style={{ color: 'var(--gray-900)' }}>
-                Create New Admin Account
-              </h2>
-              <p className="text-sm" style={{ color: 'var(--gray-600)' }}>
-                Add a new administrator to the system
-              </p>
-            </div>
-          </div>
-
-          <form onSubmit={handleCreateAdmin} className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
-            <div>
-              <label className="block text-sm font-medium mb-2" style={{ color: 'var(--gray-700)' }}>
-                Admin Username
-              </label>
-              <input
-                type="text"
-                value={adminUsername}
-                onChange={(e) => setAdminUsername(e.target.value)}
-                required
-                className="w-full px-4 py-2 rounded-lg"
-                style={{
-                  border: '1px solid var(--gray-300)',
-                  color: 'var(--gray-900)'
-                }}
-                placeholder="Enter admin username"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium mb-2" style={{ color: 'var(--gray-700)' }}>
-                Password
-              </label>
-              <input
-                type="password"
-                value={adminPassword}
-                onChange={(e) => setAdminPassword(e.target.value)}
-                required
-                className="w-full px-4 py-2 rounded-lg"
-                style={{
-                  border: '1px solid var(--gray-300)',
-                  color: 'var(--gray-900)'
-                }}
-                placeholder="Min 6 characters"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium mb-2" style={{ color: 'var(--gray-700)' }}>
-                Confirm Password
-              </label>
-              <input
-                type="password"
-                value={adminConfirmPassword}
-                onChange={(e) => setAdminConfirmPassword(e.target.value)}
-                required
-                className="w-full px-4 py-2 rounded-lg"
-                style={{
-                  border: '1px solid var(--gray-300)',
-                  color: 'var(--gray-900)'
-                }}
-                placeholder="Confirm password"
-              />
-            </div>
-
-            <div className="md:col-span-3">
-              <button
-                type="submit"
-                className="px-6 py-3 rounded-lg font-medium transition-colors flex items-center gap-2"
-                style={{
-                  background: 'var(--green-800)',
-                  color: 'var(--white)'
-                }}
-              >
-                <Shield className="w-5 h-5" />
-                Create Admin Account
-              </button>
-            </div>
-          </form>
         </div>
 
         {/* Users Table */}
@@ -504,6 +404,34 @@ export const Admin: React.FC = () => {
               </tbody>
             </table>
           </div>
+        </div>
+
+        {/* Create Admin Form */}
+        <div 
+          className="rounded-lg p-8 mt-8"
+          style={{ 
+            background: 'var(--white)',
+            border: '1px solid var(--gray-200)'
+          }}
+        >
+          <div className="flex items-center gap-3 mb-6">
+            <div 
+              className="w-12 h-12 rounded-full flex items-center justify-center"
+              style={{ background: 'var(--white)', border: '1px solid var(--gray-200)' }}
+            >
+              <UserPlus className="w-6 h-6" style={{ color: 'var(--green-800)' }} />
+            </div>
+            <div>
+              <h2 className="text-xl font-bold" style={{ color: 'var(--gray-900)' }}>
+                Create New Admin Account
+              </h2>
+              <p className="text-sm" style={{ color: 'var(--gray-600)' }}>
+                Add a new administrator to the system
+              </p>
+            </div>
+          </div>
+
+          <CreateAdminSlider onSubmit={handleCreateAdmin} />
         </div>
       </div>
 

@@ -479,7 +479,7 @@ export default function Matches() {
                       <div className="flex items-start justify-between mb-4">
                         <div>
                           <div className="flex items-center gap-2 mb-1">
-                            <span className="text-xs font-bold px-2 py-0.5 rounded-full" style={{ background: 'var(--green-100)', color: 'var(--green-800)' }}>SYNC • CREDIT FREE</span>
+                            <span className="text-xs font-bold px-2 py-0.5 rounded-full" style={{ background: 'var(--gray-100)', color: 'var(--gray-700)' }}>SYNC • CREDIT FREE</span>
                           </div>
                           <h3 className="text-lg font-bold" style={{ color: 'var(--gray-900)' }}>
                             {cycle.cycle_length}-Person Exchange Cycle
@@ -489,7 +489,7 @@ export default function Matches() {
                           </p>
                         </div>
                         <span className={`px-3 py-1 rounded-full text-xs font-semibold ${
-                          cycle.acceptance_status === 'accepted' ? 'bg-green-100 text-green-800' :
+                          cycle.acceptance_status === 'accepted' ? 'bg-gray-100 text-gray-700' :
                           cycle.acceptance_status === 'rejected' ? 'bg-red-100 text-red-800' :
                           'bg-amber-100 text-amber-800'
                         }`}>
@@ -512,7 +512,7 @@ export default function Matches() {
                       <div className="rounded-lg p-4 mb-4" style={{ background: 'var(--green-50)', border: '1px solid var(--green-200)' }}>
                         <h4 className="font-semibold text-sm mb-2" style={{ color: 'var(--gray-900)' }}>Your Role:</h4>
                         <div className="flex items-center gap-3 text-sm flex-wrap">
-                          <span className="px-2 py-1 rounded-md font-medium" style={{ background: 'var(--green-100)', color: 'var(--green-800)' }}>You teach: {cycle.teach_skill}</span>
+                          <span className="px-2 py-1 rounded-md font-medium" style={{ background: 'var(--gray-100)', color: 'var(--gray-700)' }}>You teach: {cycle.teach_skill}</span>
                           <svg className="w-4 h-4" style={{ color: 'var(--gray-400)' }} fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7l5 5m0 0l-5 5m5-5H6" />
                           </svg>
@@ -535,9 +535,9 @@ export default function Matches() {
                                   {idx + 1}
                                 </div>
                                 <div className="flex-1">
-                                  <span className="font-semibold" style={{ color: isMe ? 'var(--green-800)' : 'var(--gray-900)' }}>{participantName}</span>
+                                  <span className="font-semibold" style={{ color: 'var(--gray-900)' }}>{participantName}</span>
                                   <span className="mx-1" style={{ color: 'var(--gray-500)' }}>teaches</span>
-                                  <span className="font-medium" style={{ color: 'var(--green-700)' }}>{participant.skill}</span>
+                                  <span className="font-medium" style={{ color: 'var(--gray-900)' }}>{participant.skill}</span>
                                   <span className="mx-1" style={{ color: 'var(--gray-500)' }}>to</span>
                                   <span className="font-semibold" style={{ color: 'var(--gray-900)' }}>{nextName}</span>
                                 </div>
@@ -669,7 +669,7 @@ export default function Matches() {
                               </div>
                               <div className="ml-13 pl-13">
                                 <p className="text-sm text-gray-600">
-                                  You taught <span className="font-medium text-green-700">{cycle.teach_skill}</span> and learned <span className="font-medium text-green-700">{cycle.learn_skill}</span>
+                                  You taught <span className="font-medium text-gray-700">{cycle.teach_skill}</span> and learned <span className="font-medium text-gray-700">{cycle.learn_skill}</span>
                                 </p>
                               </div>
                             </div>
@@ -746,6 +746,7 @@ function CycleVisualization({ participants, userId }: { participants: CycleParti
         const isMe = p.userId === userId;
         const color = isMe ? '#0D3B22' : NODE_COLORS[i % NODE_COLORS.length];
         const delay = `${i * 0.44}s`;
+        const firstName = p.name?.trim().split(/\s+/)[0] || `Participant ${i + 1}`;
         return (
           <div
             key={i}
@@ -765,9 +766,17 @@ function CycleVisualization({ participants, userId }: { participants: CycleParti
               <circle cx="8" cy="5" r="3" fill="white" />
               <path d="M3 13c0-2.8 2.2-5 5-5s5 2.2 5 5" stroke="white" strokeWidth="1.8" fill="none" strokeLinecap="round" />
             </svg>
-            {isMe && (
-              <span className="absolute -bottom-5 text-xs font-bold" style={{ color: '#0D3B22', whiteSpace: 'nowrap' }}>You</span>
-            )}
+            <span
+              className="absolute -bottom-5 text-xs font-bold"
+              style={{
+                left: '50%',
+                transform: 'translateX(-50%)',
+                color: '#0D3B22',
+                whiteSpace: 'nowrap'
+              }}
+            >
+              {isMe ? 'You' : firstName}
+            </span>
           </div>
         );
       })}

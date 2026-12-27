@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 
 interface ProfilePictureProps {
   imageUrl?: string | null;
@@ -13,6 +13,12 @@ export const ProfilePicture: React.FC<ProfilePictureProps> = ({
   size = 'md',
   className = ''
 }) => {
+  const [imageFailed, setImageFailed] = useState(false);
+
+  useEffect(() => {
+    setImageFailed(false);
+  }, [imageUrl]);
+
   const sizeClasses = {
     xs: 'w-8 h-8 text-xs',
     sm: 'w-10 h-10 text-xs',
@@ -24,11 +30,12 @@ export const ProfilePicture: React.FC<ProfilePictureProps> = ({
 
   return (
     <div className={baseClasses}>
-      {imageUrl ? (
+      {imageUrl && !imageFailed ? (
         <img
           src={imageUrl}
           alt="Profile"
           className="w-full h-full object-cover"
+          onError={() => setImageFailed(true)}
         />
       ) : (
         <span className="text-accent-700 dark:text-secondary-200 font-semibold">

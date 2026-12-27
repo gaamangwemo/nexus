@@ -175,7 +175,14 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({ isOpen, onCl
         let errorMessage = `HTTP ${response.status}`;
         try {
           const errorData = await response.json();
-          errorMessage = errorData.message || errorMessage;
+          const validationMessages = Array.isArray(errorData.errors)
+            ? errorData.errors
+                .map((validationError: { msg?: string }) => validationError.msg)
+                .filter((message: string | undefined): message is string => Boolean(message))
+            : [];
+          errorMessage = validationMessages.length
+            ? validationMessages.join('. ')
+            : errorData.message || errorMessage;
         } catch (jsonError) {
           console.error('Could not parse error response as JSON:', jsonError);
         }

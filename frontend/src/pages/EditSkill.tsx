@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Clock, BookOpen, Upload, X } from 'lucide-react';
 import { useToast, ToastContainer } from '../components/Toast';
+import { compressSkillImage } from '../utils/compressSkillImage';
 
 export const EditSkill: React.FC = () => {
   const navigate = useNavigate();
@@ -10,7 +11,6 @@ export const EditSkill: React.FC = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [loading, setLoading] = useState(true);
   const [backgroundImage, setBackgroundImage] = useState<string | null>(null);
-  const [_imageFile, setImageFile] = useState<File | null>(null);
   const [formData, setFormData] = useState({
     title: '',
     description: '',
@@ -104,7 +104,7 @@ export const EditSkill: React.FC = () => {
     setFormData(prev => ({ ...prev, [name]: value }));
   };
 
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
       if (!file.type.startsWith('image/')) {
@@ -117,19 +117,17 @@ export const EditSkill: React.FC = () => {
         return;
       }
 
-      setImageFile(file);
-      
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setBackgroundImage(reader.result as string);
-      };
-      reader.readAsDataURL(file);
+      try {
+        setBackgroundImage(await compressSkillImage(file));
+      } catch (uploadError) {
+        console.error('Error preparing skill image:', uploadError);
+        error('Could not prepare this image. Please try a different file.');
+      }
     }
   };
 
   const handleRemoveImage = () => {
     setBackgroundImage(null);
-    setImageFile(null);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -332,7 +330,7 @@ export const EditSkill: React.FC = () => {
                 Background Image (Optional)
               </label>
               <p className="text-sm mb-3" style={{ color: 'var(--gray-500)' }}>
-                Upload a background image for your skill card (max 5MB)
+                Upload a background image for your skill card (max 5MB; compressed for upload)
               </p>
               
               {backgroundImage ? (

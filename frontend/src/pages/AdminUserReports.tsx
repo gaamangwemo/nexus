@@ -25,21 +25,21 @@ interface Report {
   reviewer_name: string | null;
   skill_offered_title: string | null;
   skill_requested_title: string | null;
-}
-
-interface ReportStats {
-  total_reports: number;
-  pending_reports: number;
-  under_review_reports: number;
-  resolved_reports: number;
-  dismissed_reports: number;
-  total_reported_users: number;
+  exchange_status?: string | null;
+  exchange_total_credits?: string | number | null;
+  exchange_escrow_credits?: string | number | null;
+  exchange_session_count?: number | null;
+  exchange_created_at?: string | null;
+  exchange_learner_name?: string | null;
+  exchange_instructor_name?: string | null;
+  exchange_completed_sessions?: string | number | null;
+  exchange_paid_to_instructor?: string | number | null;
+  exchange_refunded_to_learner?: string | number | null;
 }
 
 export const AdminUserReports: React.FC = () => {
   const { toasts, success, error, removeToast } = useToast();
   const [reports, setReports] = useState<Report[]>([]);
-  const [stats, setStats] = useState<ReportStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedReport, setSelectedReport] = useState<Report | null>(null);
   const [showDetailModal, setShowDetailModal] = useState(false);
@@ -54,7 +54,6 @@ export const AdminUserReports: React.FC = () => {
 
   useEffect(() => {
     loadReports();
-    loadStats();
   }, [filterStatus]);
 
   const loadReports = async () => {
@@ -77,20 +76,6 @@ export const AdminUserReports: React.FC = () => {
     }
   };
 
-  const loadStats = async () => {
-    try {
-      const token = localStorage.getItem('adminToken');
-      const response = await axios.get('/admin/reports/statistics', {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      });
-      setStats(response.data);
-    } catch (error) {
-      console.error('Error loading stats:', error);
-    }
-  };
-
   const updateReportStatus = async (reportId: number, status: string) => {
     try {
       setIsUpdating(true);
@@ -104,9 +89,8 @@ export const AdminUserReports: React.FC = () => {
         }
       });
       
-      // Reload reports and stats
+      // Reload reports
       await loadReports();
-      await loadStats();
       
       setShowDetailModal(false);
       setSelectedReport(null);
@@ -133,7 +117,49 @@ export const AdminUserReports: React.FC = () => {
     }
   };
 
+  const [exchangeAction, setExchangeAction] = useState<null | 'learner' | 'instructor' | 'terminate'>(null);
+  const [exchangeActionReason, setExchangeActionReason] = useState('');
+  const [exchangeActionBusy, setExchangeActionBusy] = useState(false);
+
+  // Escrow actions tied to the REPORT'S exchange, so the admin can't
+  // accidentally act on a different exchange between the same users.
+  const runExchangeAction = async () => {
+    if (!selectedReport?.exchange_id || !exchangeAction) return;
+    try {
+      setExchangeActionBusy(true);
+      const token = localStorage.getItem('adminToken');
+      const headers = { 'Authorization': `Bearer ${token}` };
+      const reason = exchangeActionReason.trim() || `Report #${selectedReport.id}: ${selectedReport.reason}`;
+      if (exchangeAction === 'terminate') {
+        await axios.post(`/admin/sessions/${selectedReport.exchange_id}/terminate`, { reason }, { headers });
+        success(`Exchange #${selectedReport.exchange_id} terminated`);
+      } else {
+        const res = await axios.post(
+          `/admin/sessions/${selectedReport.exchange_id}/resolve-escrow`,
+          { recipient: exchangeAction, reason },
+          { headers }
+        );
+        success(`${Number(res.data.credits).toFixed(3)} credits ${exchangeAction === 'learner' ? 'refunded to learner' : 'released to instructor'}`);
+      }
+      setExchangeAction(null);
+      setExchangeActionReason('');
+      // Refresh so the panel shows the new escrow / status
+      const token2 = localStorage.getItem('adminToken');
+      const url = filterStatus === 'all' ? '/admin/reports' : `/admin/reports?status=${filterStatus}`;
+      const fresh = await axios.get(url, { headers: { 'Authorization': `Bearer ${token2}` } });
+      setReports(fresh.data);
+      const updated = (fresh.data as Report[]).find(r => r.id === selectedReport.id);
+      if (updated) setSelectedReport(updated);
+    } catch (err: any) {
+      error(err?.response?.data?.message || 'Action failed');
+    } finally {
+      setExchangeActionBusy(false);
+    }
+  };
+
   const viewReportDetails = (report: Report) => {
+    setExchangeAction(null);
+    setExchangeActionReason('');
     setSelectedReport(report);
     setAdminNotes(report.admin_notes || '');
     loadMessageLog(report.id);
@@ -227,87 +253,6 @@ export const AdminUserReports: React.FC = () => {
             Review and manage user misconduct reports
           </p>
         </div>
-
-        {/* Stats Grid */}
-        {stats && (
-          <div className="grid grid-cols-1 md:grid-cols-6 gap-4 mb-8">
-            <div 
-              className="p-4 rounded-lg"
-              style={{ 
-                background: 'var(--white)',
-                border: '1px solid var(--gray-200)'
-              }}
-            >
-              <p className="text-xs font-medium mb-1" style={{ color: 'var(--gray-600)' }}>
-                Total Reports
-              </p>
-              <p className="text-2xl font-bold" style={{ color: 'var(--green-800)' }}>
-                {stats.total_reports}
-              </p>
-            </div>
-
-            <div 
-              className="p-4 rounded-lg"
-              style={{ 
-                background: 'var(--white)',
-                border: '1px solid var(--gray-200)'
-              }}
-            >
-              <p className="text-xs font-medium mb-1" style={{ color: 'var(--gray-600)' }}>
-                Pending
-              </p>
-              <p className="text-2xl font-bold" style={{ color: 'var(--green-800)' }}>
-                {stats.pending_reports}
-              </p>
-            </div>
-
-
-            <div 
-              className="p-4 rounded-lg"
-              style={{ 
-                background: 'var(--white)',
-                border: '1px solid var(--gray-200)'
-              }}
-            >
-              <p className="text-xs font-medium mb-1" style={{ color: 'var(--gray-600)' }}>
-                Resolved
-              </p>
-              <p className="text-2xl font-bold" style={{ color: 'var(--green-800)' }}>
-                {stats.resolved_reports}
-              </p>
-            </div>
-
-            <div 
-              className="p-4 rounded-lg"
-              style={{ 
-                background: 'var(--white)',
-                border: '1px solid var(--gray-200)'
-              }}
-            >
-              <p className="text-xs font-medium mb-1" style={{ color: 'var(--gray-600)' }}>
-                Dismissed
-              </p>
-              <p className="text-2xl font-bold" style={{ color: 'var(--green-800)' }}>
-                {stats.dismissed_reports}
-              </p>
-            </div>
-
-            <div 
-              className="p-4 rounded-lg"
-              style={{ 
-                background: 'var(--white)',
-                border: '1px solid var(--gray-200)'
-              }}
-            >
-              <p className="text-xs font-medium mb-1" style={{ color: 'var(--gray-600)' }}>
-                Reported Users
-              </p>
-              <p className="text-2xl font-bold" style={{ color: 'var(--green-800)' }}>
-                {stats.total_reported_users}
-              </p>
-            </div>
-          </div>
-        )}
 
         {/* Filter Tabs */}
         <div className="flex gap-2 mb-6">
@@ -590,19 +535,88 @@ export const AdminUserReports: React.FC = () => {
                       </p>
                     </div>
                   )}
-                  {selectedReport.exchange_id && (
-                    <div>
-                      <p className="text-xs font-medium mb-1" style={{ color: 'var(--gray-600)' }}>
-                        Related Exchange
-                      </p>
-                      <p style={{ color: 'var(--gray-700)' }}>
-                        Exchange ID: {selectedReport.exchange_id}
-                        {selectedReport.skill_offered_title && (
-                          <span> - {selectedReport.skill_offered_title}</span>
-                        )}
-                      </p>
-                    </div>
-                  )}
+                  {selectedReport.exchange_id && (() => {
+                    const total = Number(selectedReport.exchange_total_credits) || 0;
+                    const escrow = Number(selectedReport.exchange_escrow_credits) || 0;
+                    const paid = Number(selectedReport.exchange_paid_to_instructor) || 0;
+                    const refunded = Number(selectedReport.exchange_refunded_to_learner) || 0;
+                    const done = Number(selectedReport.exchange_completed_sessions) || 0;
+                    const sessionsTotal = Number(selectedReport.exchange_session_count) || 0;
+                    const status = selectedReport.exchange_status || 'unknown';
+                    const open = status === 'accepted' || status === 'in_progress';
+                    return (
+                      <div>
+                        <p className="text-xs font-medium mb-1" style={{ color: 'var(--gray-600)' }}>
+                          Related Exchange
+                        </p>
+                        <div className="rounded-lg p-3" style={{ background: 'var(--gray-50)', border: '1px solid var(--gray-200)' }}>
+                          <p className="font-medium" style={{ color: 'var(--gray-800)' }}>
+                            Exchange #{selectedReport.exchange_id}
+                            {selectedReport.skill_offered_title && <span> · {selectedReport.skill_offered_title}</span>}
+                            <span className="ml-2 text-xs px-2 py-0.5 rounded" style={{ background: open ? 'var(--green-100)' : '#fee2e2', color: open ? 'var(--green-800)' : '#991b1b' }}>
+                              {status}
+                            </span>
+                          </p>
+                          <p className="text-xs mt-1" style={{ color: 'var(--gray-600)' }}>
+                            Learner: {selectedReport.exchange_learner_name} · Instructor: {selectedReport.exchange_instructor_name}
+                            {selectedReport.exchange_created_at && <> · Started {new Date(selectedReport.exchange_created_at).toLocaleDateString()}</>}
+                          </p>
+                          <div className="grid grid-cols-4 gap-2 mt-3 text-sm">
+                            <div><div className="text-xs" style={{ color: 'var(--gray-500)' }}>Sessions</div><div className="font-semibold">{done} / {sessionsTotal}</div></div>
+                            <div><div className="text-xs" style={{ color: 'var(--gray-500)' }}>Total</div><div className="font-semibold">{total.toFixed(3)}</div></div>
+                            <div><div className="text-xs" style={{ color: 'var(--gray-500)' }}>Paid to instructor</div><div className="font-semibold" style={{ color: 'var(--green-700)' }}>{paid.toFixed(3)}</div></div>
+                            <div><div className="text-xs" style={{ color: 'var(--gray-500)' }}>Remaining in escrow</div><div className="font-semibold" style={{ color: '#b45309' }}>{escrow.toFixed(3)}</div></div>
+                          </div>
+                          {refunded > 0 && (
+                            <p className="text-xs mt-2" style={{ color: '#991b1b' }}>{refunded.toFixed(3)} already refunded to learner</p>
+                          )}
+
+                          {exchangeAction ? (
+                            <div className="mt-3 pt-3" style={{ borderTop: '1px dashed var(--gray-300)' }}>
+                              <p className="text-sm font-medium mb-2" style={{ color: 'var(--gray-800)' }}>
+                                {exchangeAction === 'learner' && `Refund the remaining ${escrow.toFixed(3)} credits to ${selectedReport.exchange_learner_name}? The ${paid.toFixed(3)} already earned stays with the instructor. This also closes the exchange.`}
+                                {exchangeAction === 'instructor' && `Release the remaining ${escrow.toFixed(3)} credits to ${selectedReport.exchange_instructor_name}? This also closes the exchange.`}
+                                {exchangeAction === 'terminate' && `Terminate exchange #${selectedReport.exchange_id}? Escrow (${escrow.toFixed(3)}) is not moved.`}
+                              </p>
+                              <input
+                                value={exchangeActionReason}
+                                onChange={(e) => setExchangeActionReason(e.target.value)}
+                                placeholder="Reason (optional, shown to both users)"
+                                className="w-full px-3 py-2 rounded-lg text-sm mb-2"
+                                style={{ border: '1px solid var(--gray-300)' }}
+                              />
+                              <div className="flex gap-2 justify-end">
+                                <button type="button" onClick={() => setExchangeAction(null)} disabled={exchangeActionBusy} className="px-3 py-1.5 rounded-md text-xs font-semibold" style={{ background: 'var(--gray-100)', color: 'var(--gray-700)' }}>Cancel</button>
+                                <button type="button" onClick={runExchangeAction} disabled={exchangeActionBusy} className="px-3 py-1.5 rounded-md text-xs font-semibold disabled:opacity-50" style={{ background: exchangeAction === 'terminate' ? '#991b1b' : 'var(--green-800)', color: 'white' }}>
+                                  {exchangeActionBusy ? 'Working...' : 'Confirm'}
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            (escrow > 0 || open) && (
+                              <div className="mt-3 pt-3 flex flex-wrap gap-2" style={{ borderTop: '1px dashed var(--gray-300)' }}>
+                                {escrow > 0 && (
+                                  <>
+                                    <button type="button" onClick={() => setExchangeAction('learner')} className="px-3 py-1.5 rounded-md text-xs font-semibold" style={{ background: 'white', color: 'var(--green-800)', border: '1px solid var(--green-500)' }}>
+                                      Refund remaining {escrow.toFixed(3)} to learner
+                                    </button>
+                                    <button type="button" onClick={() => setExchangeAction('instructor')} className="px-3 py-1.5 rounded-md text-xs font-semibold" style={{ background: 'var(--green-800)', color: 'white' }}>
+                                      Release remaining {escrow.toFixed(3)} to instructor
+                                    </button>
+                                  </>
+                                )}
+                                {open && (
+                                  <button type="button" onClick={() => setExchangeAction('terminate')} className="px-3 py-1.5 rounded-md text-xs font-semibold" style={{ background: '#fef2f2', color: '#991b1b', border: '1px solid #fca5a5' }}>
+                                    Terminate exchange
+                                  </button>
+                                )}
+                              </div>
+                            )
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })()}
                   <div>
                     <p className="text-xs font-medium mb-1" style={{ color: 'var(--gray-600)' }}>
                       Submitted

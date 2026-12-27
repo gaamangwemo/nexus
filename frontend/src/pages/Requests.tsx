@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { User, MessageCircle, ArrowRight } from 'lucide-react';
 
@@ -7,6 +7,7 @@ export const Requests: React.FC = () => {
   const incomingRequests = user?.incomingRequests || [];
   const outgoingRequests = user?.outgoingRequests || [];
   const pendingIncoming = incomingRequests.filter(req => req.status === 'pending');
+  const [tab, setTab] = useState<'incoming' | 'outgoing'>('incoming');
 
   const handleAccept = (requestId: string) => {
     acceptRequest(requestId);
@@ -26,44 +27,29 @@ export const Requests: React.FC = () => {
         </h1>
       </div>
 
-      {/* Stats */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
-        <div className="card">
-          <div className="font-bold mb-1" style={{ fontSize: 'var(--text-2xl)', color: 'var(--gray-900)' }}>
-            {pendingIncoming.length}
-          </div>
-          <div className="font-medium" style={{ fontSize: 'var(--text-sm)', color: 'var(--gray-500)' }}>
-            Pending
-          </div>
-        </div>
-        <div className="card">
-          <div className="font-bold mb-1" style={{ fontSize: 'var(--text-2xl)', color: 'var(--gray-900)' }}>
-            {outgoingRequests.length}
-          </div>
-          <div className="font-medium" style={{ fontSize: 'var(--text-sm)', color: 'var(--gray-500)' }}>
-            Your Requests
-          </div>
-        </div>
-        <div className="card">
-          <div className="font-bold mb-1" style={{ fontSize: 'var(--text-2xl)', color: 'var(--gray-900)' }}>
-            {incomingRequests.filter(req => req.status === 'accepted').length + outgoingRequests.filter(req => req.status === 'accepted').length}
-          </div>
-          <div className="font-medium" style={{ fontSize: 'var(--text-sm)', color: 'var(--gray-500)' }}>
-            Active
-          </div>
-        </div>
+      {/* Tabs */}
+      <div className="flex gap-2 mb-8 border-b border-gray-200">
+        {([
+          ['incoming', `Incoming Requests${pendingIncoming.length ? ` (${pendingIncoming.length})` : ''}`],
+          ['outgoing', `Outgoing Requests${outgoingRequests.length ? ` (${outgoingRequests.length})` : ''}`],
+        ] as ['incoming' | 'outgoing', string][]).map(([key, label]) => (
+          <button
+            key={key}
+            onClick={() => setTab(key)}
+            className="px-4 py-3 text-sm font-semibold -mb-px border-b-2 transition-colors"
+            style={{
+              borderColor: tab === key ? 'var(--green-800)' : 'transparent',
+              color: tab === key ? 'var(--green-800)' : 'var(--gray-500)',
+            }}
+          >
+            {label}
+          </button>
+        ))}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        {/* Incoming Requests */}
+      {/* Incoming Requests */}
+      {tab === 'incoming' && (
         <div>
-          <h2 className="font-bold mb-6 tracking-tight" style={{ 
-            fontSize: 'var(--text-2xl)', 
-            color: 'var(--gray-900)'
-          }}>
-            Incoming Requests
-          </h2>
-          
           <div className="space-y-4">
             {pendingIncoming.length === 0 ? (
               <div className="text-center py-12 bg-secondary-50 dark:bg-secondary-800 rounded-2xl">
@@ -180,13 +166,11 @@ export const Requests: React.FC = () => {
             )}
           </div>
         </div>
+      )}
 
-        {/* Outgoing Requests */}
+      {/* Outgoing Requests */}
+      {tab === 'outgoing' && (
         <div>
-          <h2 className="text-2xl font-semibold text-primary-900 mb-6 tracking-tight">
-            Your Requests
-          </h2>
-          
           <div className="space-y-4">
             {outgoingRequests.length === 0 ? (
               <div className="text-center py-12 bg-secondary-50 dark:bg-secondary-800 rounded-2xl">
@@ -233,10 +217,10 @@ export const Requests: React.FC = () => {
             )}
           </div>
         </div>
-      </div>
+      )}
 
-      {/* Request History */}
-      {(incomingRequests.filter(req => req.status !== 'pending').length > 0) && (
+      {/* Request History (past incoming requests) */}
+      {tab === 'incoming' && (incomingRequests.filter(req => req.status !== 'pending').length > 0) && (
         <div className="mt-12">
           <h2 className="text-2xl font-semibold text-secondary-900 dark:text-neutral-white mb-6">
             Request History
@@ -265,7 +249,7 @@ export const Requests: React.FC = () => {
                     </div>
                     <div className="flex items-center gap-3">
                       <div className="text-xs font-medium" style={{ color: 'var(--gray-900)' }}>
-                        {request.status === 'accepted' ? 'Accepted' : 'Declined'}
+                        {request.status.charAt(0).toUpperCase() + request.status.slice(1).replace('_', ' ')}
                       </div>
                     </div>
                   </div>

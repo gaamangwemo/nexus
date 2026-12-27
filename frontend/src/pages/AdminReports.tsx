@@ -38,6 +38,7 @@ interface Skill {
 
 interface Session {
   exchange_id: string;
+  exchange_created_at?: string;
   skill_title: string;
   session_type?: 'async' | 'sync';
   total_credits: number;
@@ -814,6 +815,12 @@ export const AdminReports: React.FC = () => {
                                 </div>
                                 <div className="flex items-center gap-2">
                                   <p className="font-semibold" style={{ color: 'var(--green-800)' }}>{session.skill_title}</p>
+                                  {session.session_type !== 'sync' && (
+                                    <span className="text-xs font-medium" style={{ color: 'var(--gray-600)' }}>
+                                      Exchange #{session.exchange_id}
+                                      {session.exchange_created_at && ` · started ${new Date(session.exchange_created_at).toLocaleDateString()}`}
+                                    </span>
+                                  )}
                                   {session.session_type === 'sync' ? (
                                     <span className="px-2 py-0.5 rounded text-xs font-medium" style={{ background: 'var(--green-200)', color: 'var(--green-800)' }}>SYNC</span>
                                   ) : (
@@ -1051,9 +1058,15 @@ export const AdminReports: React.FC = () => {
 
             <div className="p-3 rounded-md mb-4" style={{ background: 'var(--green-50)', border: '1px solid var(--green-100)' }}>
               <div className="flex items-center justify-between text-sm">
-                <span style={{ color: 'var(--gray-600)' }}>Amount to transfer</span>
+                <span style={{ color: 'var(--gray-600)' }}>Exchange</span>
+                <span className="font-semibold" style={{ color: 'var(--gray-800)' }}>
+                  #{escrowModal.session.exchange_id} · {escrowModal.session.skill_title} · {escrowModal.session.completed_sessions}/{escrowModal.session.total_sessions} sessions done
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-sm mt-1">
+                <span style={{ color: 'var(--gray-600)' }}>Remaining balance to transfer</span>
                 <span className="font-bold" style={{ color: 'var(--green-800)' }}>
-                  {Number(escrowModal.session.credits_in_escrow).toFixed(2)} credits
+                  {Number(escrowModal.session.credits_in_escrow).toFixed(3)} credits
                 </span>
               </div>
               <div className="flex items-center justify-between text-sm mt-1">
@@ -1158,6 +1171,7 @@ export const AdminReports: React.FC = () => {
 
             <div className="p-3 rounded-md mb-4" style={{ background: '#fef2f2', border: '1px solid #fca5a5' }}>
               <p className="text-sm" style={{ color: '#7f1d1d' }}>
+                <strong>Exchange #{terminateModal.exchange_id} · {terminateModal.skill_title}</strong> ({terminateModal.completed_sessions}/{terminateModal.total_sessions} sessions done).{' '}
                 Both participants will see an <strong>Exchange terminated</strong> banner in their workspace and receive a system message. No new sessions can be created.
               </p>
               {Number(terminateModal.credits_in_escrow) > 0 && (

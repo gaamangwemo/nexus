@@ -35,27 +35,6 @@ export const Dashboard: React.FC = () => {
   const [loadingRecommended, setLoadingRecommended] = useState(true);
   const [selectedSkill, setSelectedSkill] = useState<Skill | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [exchangesCompleted, setExchangesCompleted] = useState<number>(0);
-
-  // Fetch exchanges completed count
-  useEffect(() => {
-    const fetchStats = async () => {
-      const token = localStorage.getItem('token');
-      if (!token) return;
-      try {
-        const res = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000/api'}/auth/stats`, {
-          headers: { 'Authorization': `Bearer ${token}` },
-          cache: 'no-store'
-        });
-        if (res.ok) {
-          const data = await res.json();
-          setExchangesCompleted(Number(data.stats?.exchanges_completed ?? 0));
-        }
-      } catch {}
-    };
-    fetchStats();
-  }, []);
-
   // Fetch skills from database
   useEffect(() => {
     const fetchSkills = async () => {
@@ -180,77 +159,13 @@ export const Dashboard: React.FC = () => {
       <div className="page-background min-h-screen">
         <div className="max-w-7xl mx-auto px-12 py-16">
           {/* Dashboard Header */}
-          <div className="mb-16">
+          <div className="mb-8">
             <h1 className="text-4xl font-semibold mb-4 tracking-tighter" style={{ color: 'var(--gray-900)' }}>
               Welcome back, {user?.firstName}
             </h1>
             <p className="text-1xl tracking-tight" style={{ color: 'var(--gray-500)' }}>
               Discover new skills and connect with peers who can help you grow!
             </p>
-          </div>
-
-          {/* Stats Bar */}
-          <div className="grid grid-cols-4 gap-4 mb-20">
-            <div className="card text-center">
-              <div className="font-bold mb-2 tracking-tighter" style={{ 
-                fontSize: 'var(--text-3xl)', 
-                color: 'var(--gray-900)' 
-              }}>
-                {Number(getAvailableCredits()).toFixed(2)}
-              </div>
-              <div className="uppercase font-medium tracking-wider" style={{ 
-                fontSize: 'var(--text-sm)', 
-                color: 'var(--gray-500)',
-                letterSpacing: '0.05em'
-              }}>
-                Time Credits
-              </div>
-            </div>
-            <div className="card text-center">
-              <div className="font-bold mb-2 tracking-tighter" style={{ 
-                fontSize: 'var(--text-3xl)', 
-                color: 'var(--gray-900)' 
-              }}>
-                {skills.filter(s => s.user_id === user?.id).length}
-              </div>
-              <div className="uppercase font-medium tracking-wider" style={{ 
-                fontSize: 'var(--text-sm)', 
-                color: 'var(--gray-500)',
-                letterSpacing: '0.05em'
-              }}>
-                Skills Offered
-              </div>
-            </div>
-            <div className="card text-center">
-              <div className="font-bold mb-2 tracking-tighter" style={{ 
-                fontSize: 'var(--text-3xl)', 
-                color: 'var(--gray-900)' 
-              }}>
-                {exchangesCompleted}
-              </div>
-              <div className="uppercase font-medium tracking-wider" style={{ 
-                fontSize: 'var(--text-sm)', 
-                color: 'var(--gray-500)',
-                letterSpacing: '0.05em'
-              }}>
-                Exchanges Made
-              </div>
-            </div>
-            <div className="card text-center">
-              <div className="font-bold mb-2 tracking-tighter" style={{ 
-                fontSize: 'var(--text-3xl)', 
-                color: 'var(--gray-900)' 
-              }}>
-                {user?.totalRating && user.totalRating > 0 ? Number(user.totalRating).toFixed(1) : '5.0'}
-              </div>
-              <div className="uppercase font-medium tracking-wider" style={{ 
-                fontSize: 'var(--text-sm)', 
-                color: 'var(--gray-500)',
-                letterSpacing: '0.05em'
-              }}>
-                Average Rating
-              </div>
-            </div>
           </div>
 
           {/* Recommended Skills Section */}

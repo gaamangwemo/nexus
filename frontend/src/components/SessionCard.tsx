@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Calendar, Clock, CheckCircle, Video } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Calendar, Clock, CheckCircle, Video, MessageCircle } from 'lucide-react';
 import { useToast } from './Toast';
-import VerificationCodeEntry from './VerificationCodeEntry';
 import JitsiMeetModal from './JitsiMeetModal';
 import { useAuth } from '../contexts/AuthContext';
 
@@ -44,7 +44,6 @@ export default function SessionCard({ session, isMentor, isLearner, onUpdate }: 
           'Authorization': `Bearer ${token}`
         },
         body: JSON.stringify({
-          role: 'mentor',
           sessionNotes: sessionNotes || null
         })
       });
@@ -54,7 +53,7 @@ export default function SessionCard({ session, isMentor, isLearner, onUpdate }: 
       }
 
       await response.json();
-      success('Session confirmed! Share the verification code with the learner.');
+      success('Session marked complete. The learner can release credits from the exchange chat.');
       onUpdate();
     } catch (err: any) {
       console.error('Error confirming session:', err);
@@ -183,7 +182,7 @@ export default function SessionCard({ session, isMentor, isLearner, onUpdate }: 
         </div>
       )}
 
-      {/* Mentor Confirmed - Show Code */}
+      {/* Mentor Confirmation */}
       {isMentor && session.mentor_confirmed && (
         <div className="border-t border-[var(--gray-200)] pt-4 mt-4">
           <div className="flex items-center gap-2 mb-2">
@@ -192,19 +191,11 @@ export default function SessionCard({ session, isMentor, isLearner, onUpdate }: 
               Confirmed at {formatDate(session.mentor_confirmed_at)}
             </span>
           </div>
-          
+
           {!session.learner_confirmed && (
-            <div className="bg-[var(--green-50)] border border-[var(--green-200)] rounded-lg p-3 mt-2">
-              <p className="text-sm font-medium text-[var(--gray-700)] mb-1">
-                Verification Code:
-              </p>
-              <code className="text-2xl font-mono font-bold text-[var(--green-800)] tracking-wider">
-                {session.verification_code}
-              </code>
-              <p className="text-xs text-[var(--gray-600)] mt-2">
-                Share this code with the learner to release credits
-              </p>
-            </div>
+            <p className="text-sm text-[var(--gray-600)] mt-2">
+              Waiting for the learner to release credits from the exchange chat.
+            </p>
           )}
         </div>
       )}
@@ -218,7 +209,16 @@ export default function SessionCard({ session, isMentor, isLearner, onUpdate }: 
               Mentor confirmed session
             </span>
           </div>
-          <VerificationCodeEntry sessionId={session.id} onVerified={onUpdate} />
+          <p className="text-sm text-[var(--gray-600)] mb-3">
+            Review and release this session&apos;s credits in your exchange chat.
+          </p>
+          <Link
+            to={`/messages?exchange=${session.exchange_request_id}`}
+            className="inline-flex items-center justify-center gap-2 w-full px-4 py-2 bg-[var(--green-500)] text-white rounded-lg hover:bg-[var(--green-600)] transition-colors"
+          >
+            <MessageCircle className="w-4 h-4" />
+            Open Exchange Chat
+          </Link>
         </div>
       )}
 
