@@ -1,10 +1,68 @@
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
+
+// Cloudinary's docs show the connection string as cloudinary://<api_key>:<api_secret>@<cloud_name>.
+// When that is pasted into a dashboard as-is (often percent-encoded, so %3C/%3E), the SDK either
+// crashes on import or sends "<355671633658594>" as the api key and every upload fails with
+// 401 Invalid api_key. Normalise the value before the SDK reads it.
+const unwrapPlaceholder = (value = '') => {
+  let cleaned = value.trim();
+
+  // Values copied from docs pages or dashboards frequently arrive percent-encoded.
+  try {
+    cleaned = decodeURIComponent(cleaned);
+  } catch {
+    // Not valid percent-encoding, so keep the raw value.
+  }
+
+  const pairs = [['<', '>'], ['"', '"'], ["'", "'"]];
+
+  for (const [open, close] of pairs) {
+    if (cleaned.length >= 2 && cleaned.startsWith(open) && cleaned.endsWith(close)) {
+      cleaned = cleaned.slice(1, -1).trim();
+    }
+  }
+
+  return cleaned;
+};
+
+const normalizeCloudinaryUrl = (url) => {
+  if (!url) return null;
+
+  const match = /^cloudinary:\/\/([^@]*)@(.+)$/.exec(url.trim());
+  if (!match) return url.trim();
+
+  const separatorIndex = match[1].indexOf(':');
+  if (separatorIndex === -1) return url.trim();
+
+  const apiKey = unwrapPlaceholder(match[1].slice(0, separatorIndex));
+  const apiSecret = unwrapPlaceholder(match[1].slice(separatorIndex + 1));
+  const cloudName = unwrapPlaceholder(match[2]);
+
+  if (!apiKey || !apiSecret || !cloudName) return url.trim();
+
+  return `cloudinary://${encodeURIComponent(apiKey)}:${encodeURIComponent(apiSecret)}@${encodeURIComponent(cloudName)}`;
+};
+
+// Must run before require('cloudinary'): the SDK parses this variable on import.
+const cloudinaryUrl = normalizeCloudinaryUrl(process.env.CLOUDINARY_URL);
+const isCloudinaryConfigured = Boolean(cloudinaryUrl);
+
+if (cloudinaryUrl) {
+  if (cloudinaryUrl !== process.env.CLOUDINARY_URL) {
+    console.warn(
+      'CLOUDINARY_URL contained placeholder brackets or percent-encoding and was cleaned up at startup. ' +
+      'Set it to cloudinary://API_KEY:API_SECRET@CLOUD_NAME (no angle brackets) to silence this warning.'
+    );
+  }
+  process.env.CLOUDINARY_URL = cloudinaryUrl;
+}
+
 const { v2: cloudinary } = require('cloudinary');
 
 // Configure Cloudinary
-if (process.env.CLOUDINARY_URL) {
+if (isCloudinaryConfigured) {
   cloudinary.config({
     secure: true
   });
@@ -126,5 +184,6 @@ module.exports = {
   uploadProfilePicture,
   uploadTranscript,
   uploadToCloudinary,
-  cloudinary
+  cloudinary,
+  isCloudinaryConfigured
 };

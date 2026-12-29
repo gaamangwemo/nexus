@@ -6,7 +6,7 @@ const OTP = require('../models/OTP');
 const PasswordReset = require('../models/PasswordReset');
 const emailService = require('../services/emailService');
 const { generateToken, authenticateToken } = require('../middleware/auth');
-const { uploadProfilePicture, uploadTranscript, uploadToCloudinary, cloudinary } = require('../middleware/upload');
+const { uploadProfilePicture, uploadTranscript, uploadToCloudinary, cloudinary, isCloudinaryConfigured } = require('../middleware/upload');
 const { triggerMatchingJobsOnLogin } = require('../jobs/matchingJobs');
 const path = require('path');
 const fs = require('fs');
@@ -768,8 +768,14 @@ router.post('/upload-profile-picture', authenticateToken, (req, res, next) => {
     let profilePictureUrl;
     
     // Upload to Cloudinary if configured
-    if (process.env.CLOUDINARY_URL) {
-      profilePictureUrl = await uploadToCloudinary(localFilePath, 'nexus/profile-pictures');
+    if (isCloudinaryConfigured) {
+      try {
+        profilePictureUrl = await uploadToCloudinary(localFilePath, 'nexus/profile-pictures');
+      } catch (cloudinaryError) {
+        // A rejected Cloudinary credential should not lose the picture the user just picked.
+        console.error('Cloudinary upload failed, keeping the local copy:', cloudinaryError.message);
+        profilePictureUrl = `/uploads/profile-pictures/${req.file.filename}`;
+      }
     } else {
       // Fallback to local storage for development
       profilePictureUrl = `/uploads/profile-pictures/${req.file.filename}`;
@@ -783,7 +789,7 @@ router.post('/upload-profile-picture', authenticateToken, (req, res, next) => {
     await User.updateProfilePicture(userId, profilePictureUrl);
 
     // Delete old Cloudinary image if it exists
-    if (oldPictureUrl && oldPictureUrl.includes('cloudinary.com') && process.env.CLOUDINARY_URL) {
+    if (oldPictureUrl && oldPictureUrl.includes('cloudinary.com') && isCloudinaryConfigured) {
       try {
         // Extract public_id from Cloudinary URL
         const publicId = oldPictureUrl.split('/').pop().split('.')[0];
@@ -1137,7 +1143,7 @@ router.delete('/delete-profile-picture', authenticateToken, async (req, res) => 
     const pictureUrl = user.profile_picture_url;
     
     // Delete from Cloudinary if it's a Cloudinary URL
-    if (pictureUrl.includes('cloudinary.com') && process.env.CLOUDINARY_URL) {
+    if (pictureUrl.includes('cloudinary.com') && isCloudinaryConfigured) {
       try {
         const publicId = pictureUrl.split('/').pop().split('.')[0];
         await cloudinary.uploader.destroy(`nexus/profile-pictures/${publicId}`);
