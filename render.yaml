@@ -25,6 +25,12 @@ services:
         sync: false
       - key: MAILJET_FROM_EMAIL
         sync: false
+      # Semantic skill matching. Without this key EmbeddingService.isEnabled() is
+      # false and /api/skills/semantic-search falls back to the newest offers
+      # instead of ranking by relevance. The value is entered in the Render
+      # dashboard (sync: false) so the secret never lives in this file.
+      - key: EMBED_API_KEY
+        sync: false
 
 databases:
   - name: nexus-db
