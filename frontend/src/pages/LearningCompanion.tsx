@@ -23,10 +23,17 @@ interface LearningJourney {
   goal: string;
 }
 
+interface OwnMatch {
+  title: string;
+  similarity: number;
+}
+
 interface SemanticSearchResponse {
   query: string;
   semantic: boolean;
   results: PeerMatch[];
+  /** Set when the learner's own offer matched but cannot be recommended to them. */
+  ownMatch?: OwnMatch | null;
 }
 
 
@@ -35,6 +42,7 @@ export const LearningCompanion: React.FC = () => {
   const [goal, setGoal] = useState('');
   const [learningJourney, setLearningJourney] = useState<LearningJourney | null>(null);
   const [peerMatches, setPeerMatches] = useState<PeerMatch[]>([]);
+  const [ownMatch, setOwnMatch] = useState<OwnMatch | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [semanticActive, setSemanticActive] = useState(false);
@@ -44,6 +52,7 @@ export const LearningCompanion: React.FC = () => {
   // differently from the request can still match.
   const findPeerMatches = async (requestedSkill: string, requestedGoal: string) => {
     setPeerMatches([]);
+    setOwnMatch(null);
     setLoadError('');
     setLoading(true);
 
@@ -62,6 +71,7 @@ export const LearningCompanion: React.FC = () => {
 
       setSemanticActive(Boolean(payload.semantic));
       setPeerMatches(payload.results);
+      setOwnMatch(payload.ownMatch ?? null);
     } catch (error) {
 
       console.error('Error finding peer skill offers:', error);
@@ -216,7 +226,9 @@ export const LearningCompanion: React.FC = () => {
                 <Users className="w-7 h-7 mb-4" style={{ color: 'var(--green-700)' }} />
                 <h2 className="text-xl font-bold mb-2" style={{ color: 'var(--gray-900)' }}>No close matches yet</h2>
                 <p className="text-sm leading-6 mb-5" style={{ color: 'var(--gray-700)' }}>
-                  Try a related topic or browse all current skill offers. New peer offers may be listed under a broader skill name.
+                  {ownMatch
+                    ? `Your own offer "${ownMatch.title}" matches this goal (${ownMatch.similarity}% related), but NEXUS cannot recommend your own skill back to you. Browse offers from other students to see what a learner with this goal would be shown.`
+                    : 'Try a related topic or browse all current skill offers. New peer offers may be listed under a broader skill name.'}
                 </p>
 
 

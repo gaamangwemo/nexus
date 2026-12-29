@@ -114,8 +114,14 @@ const GraphService = {
   // "find a peer" page. That page previously ranked client-side against a
   // hardcoded synonym dictionary, which is exactly the gap embeddings close.
   //
-  // Returns { semantic, results }. When embeddings are unavailable it degrades to
-  // the best-rated recent offers with similarity = null, so the page still works.
+  // Returns { semantic, results, ownMatch }. When embeddings are unavailable it
+  // degrades to the best-rated recent offers with similarity = null, so the page
+  // still works.
+  //
+  // The learner's own offers are fetched too even though they are never
+  // recommended: they are the legitimate reason a search finds nothing, and
+  // without them the page can only say "no matches" while the learner is looking
+  // at their own relevant card in Browse. ownMatch reports that case.
   searchSkillCards: async (queryText, excludeUserId, limit = 6) => {
     const result = await query(
       `SELECT s.id, s.title, s.description, s.category, s.credits_required,
@@ -125,11 +131,11 @@ const GraphService = {
          JOIN users u ON u.id = s.user_id
         WHERE s.is_active = TRUE
           AND COALESCE(s.skill_type, 'offer') = 'offer'
-          AND u.id <> $1
         ORDER BY s.created_at DESC
-        LIMIT 500`,
-      [excludeUserId]
+        LIMIT 500`
     );
+
+    const isOwn = (row) => row.user_id === excludeUserId;
 
     const mapRow = (row, similarity) => ({
       id: row.id,
@@ -146,27 +152,29 @@ const GraphService = {
       similarity: similarity === null ? null : Math.round(similarity * 100),
     });
 
-    if (result.rows.length === 0) return { semantic: false, results: [] };
+    if (result.rows.length === 0) return { semantic: false, results: [], ownMatch: null };
 
     if (!(await EmbeddingService.isEnabled())) {
       return {
         semantic: false,
-        results: result.rows.slice(0, limit).map((row) => mapRow(row, null)),
+        results: result.rows.filter((row) => !isOwn(row)).slice(0, limit).map((row) => mapRow(row, null)),
+        ownMatch: null,
       };
     }
 
     const cardTexts = result.rows.map((row) => EmbeddingService.cardText(row));
     const vectors = await EmbeddingService.getEmbeddings([queryText, ...cardTexts]);
     const queryVector = vectors.get(EmbeddingService.hash(queryText));
-    if (!queryVector) return { semantic: false, results: [] };
+    if (!queryVector) return { semantic: false, results: [], ownMatch: null };
 
     const minimum = EmbeddingService.threshold();
-    const scored = result.rows
-      .map((row, index) => ({
-        row,
-        score: EmbeddingService.cosine(queryVector, vectors.get(EmbeddingService.hash(cardTexts[index]))),
-      }))
-      .filter((entry) => entry.score >= minimum)
+    const entries = result.rows.map((row, index) => ({
+      row,
+      score: EmbeddingService.cosine(queryVector, vectors.get(EmbeddingService.hash(cardTexts[index]))),
+    }));
+
+    const scored = entries
+      .filter((entry) => !isOwn(entry.row) && entry.score >= minimum)
       .map((entry) => ({
         ...entry,
         recommendationScore:
@@ -177,7 +185,37 @@ const GraphService = {
       .slice(0, limit)
       .map(({ row, score }) => mapRow(row, score));
 
-    return { semantic: true, results: scored };
+    const ownBest = entries
+      .filter((entry) => isOwn(entry.row) && entry.score >= minimum)
+      .sort((a, b) => b.score - a.score)[0];
+
+    // A search that finds nothing is otherwise indistinguishable from a broken
+    // one, so leave the scores in the log for whoever reads Render's output.
+    if (scored.length === 0) {
+      console.log(
+        'searchSkillCards: nothing cleared the threshold',
+        JSON.stringify({
+          queryText,
+          threshold: minimum,
+          top: entries
+            .map((entry) => ({
+              title: entry.row.title,
+              own: isOwn(entry.row),
+              score: Number(entry.score.toFixed(3)),
+            }))
+            .sort((a, b) => b.score - a.score)
+            .slice(0, 5),
+        })
+      );
+    }
+
+    return {
+      semantic: true,
+      results: scored,
+      ownMatch: ownBest
+        ? { title: ownBest.row.title, similarity: Math.round(ownBest.score * 100) }
+        : null,
+    };
   },
 
   // Build the skill graph. Semantic edges are tried first; the text-based graph

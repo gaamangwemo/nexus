@@ -271,9 +271,9 @@ router.get('/semantic-search', authenticateToken, async (req, res) => {
     // The goal sharpens the query but must not swamp the subject, so the skill
     // stays first.
     const queryText = [skill, goal].filter(Boolean).join('. ');
-    const { semantic, results } = await GraphService.searchSkillCards(queryText, req.user.id, limit);
+    const { semantic, results, ownMatch } = await GraphService.searchSkillCards(queryText, req.user.id, limit);
 
-    res.json({ query: queryText, semantic, results });
+    res.json({ query: queryText, semantic, results, ownMatch: ownMatch || null });
   } catch (error) {
     console.error('Error searching skill cards:', error);
     res.status(500).json({ error: 'Failed to search skill offers', details: error.message });
