@@ -214,12 +214,7 @@ export const Register: React.FC = () => {
                   type="text"
                   value={formData.firstName}
                   onChange={handleChange}
-                  className="w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2 transition-colors placeholder-white placeholder-opacity-70"
-                  style={{
-                    borderColor: 'rgba(255, 255, 255, 0.3)',
-                    background: 'rgba(255, 255, 255, 0.1)',
-                    color: 'white'
-                  }}
+                  className="input"
                   placeholder="Mothusi"
                   required
                 />
@@ -234,12 +229,7 @@ export const Register: React.FC = () => {
                   type="text"
                   value={formData.lastName}
                   onChange={handleChange}
-                  className="w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2 transition-colors placeholder-white placeholder-opacity-70"
-                  style={{
-                    borderColor: 'rgba(255, 255, 255, 0.3)',
-                    background: 'rgba(255, 255, 255, 0.1)',
-                    color: 'white'
-                  }}
+                  className="input"
                   placeholder="Gaamangwe"
                   required
                 />
@@ -258,12 +248,7 @@ export const Register: React.FC = () => {
                 onChange={handleChange}
                 maxLength={10}
                 pattern="20[0-2][0-9]\d{5,6}"
-                className="w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2 transition-colors placeholder-white placeholder-opacity-70"
-                style={{
-                  borderColor: 'rgba(255, 255, 255, 0.3)',
-                  background: 'rgba(255, 255, 255, 0.1)',
-                  color: 'white'
-                }}
+                className="input"
                 placeholder="202200358"
                 title="9 or 10 digits starting with year (2000-2029)"
                 required
@@ -281,12 +266,7 @@ export const Register: React.FC = () => {
                 type="email"
                 value={formData.email}
                 onChange={handleChange}
-                className="w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2 transition-colors placeholder-white placeholder-opacity-70"
-                style={{
-                  borderColor: 'rgba(255, 255, 255, 0.3)',
-                  background: 'rgba(255, 255, 255, 0.1)',
-                  color: 'white'
-                }}
+                className="input"
                 placeholder="you@example.com"
                 required
               />
@@ -303,12 +283,7 @@ export const Register: React.FC = () => {
                 type="text"
                 value={formData.degreeProgram}
                 onChange={handleChange}
-                className="w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2 transition-colors placeholder-white placeholder-opacity-70"
-                style={{
-                  borderColor: 'rgba(255, 255, 255, 0.3)',
-                  background: 'rgba(255, 255, 255, 0.1)',
-                  color: 'white'
-                }}
+                className="input"
                 placeholder="Computer Science"
                 required
               />
@@ -323,12 +298,7 @@ export const Register: React.FC = () => {
                 name="yearOfStudy"
                 value={formData.yearOfStudy}
                 onChange={handleChange}
-                className="w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2 transition-colors text-white"
-                style={{
-                  borderColor: 'rgba(255, 255, 255, 0.3)',
-                  background: 'rgba(255, 255, 255, 0.1)',
-                  color: 'white'
-                }}
+                className="input"
                 required
               >
                 <option value="" style={{ color: 'black' }}>Select year</option>
@@ -351,12 +321,7 @@ export const Register: React.FC = () => {
                   type="password"
                   value={formData.password}
                   onChange={handleChange}
-                  className="w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2 transition-colors placeholder-white placeholder-opacity-70"
-                  style={{
-                    borderColor: 'rgba(255, 255, 255, 0.3)',
-                    background: 'rgba(255, 255, 255, 0.1)',
-                    color: 'white'
-                  }}
+                  className="input"
                   placeholder="••••••••"
                   required
                 />
@@ -374,12 +339,7 @@ export const Register: React.FC = () => {
                   type="password"
                   value={formData.confirmPassword}
                   onChange={handleChange}
-                  className="w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2 transition-colors placeholder-white placeholder-opacity-70"
-                  style={{
-                    borderColor: 'rgba(255, 255, 255, 0.3)',
-                    background: 'rgba(255, 255, 255, 0.1)',
-                    color: 'white'
-                  }}
+                  className="input"
                   placeholder="••••••••"
                   required
                 />
