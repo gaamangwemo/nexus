@@ -56,6 +56,26 @@ export const Register: React.FC = () => {
       return;
     }
 
+    // Check the password rules here too, so a weak password is explained
+    // immediately instead of after a round trip to the API.
+    const passwordProblems: string[] = [];
+    if (formData.password.length < 8) {
+      passwordProblems.push('Password must be at least 8 characters long.');
+    }
+    if (!/[a-z]/.test(formData.password)) {
+      passwordProblems.push('Password must contain at least one lowercase letter.');
+    }
+    if (!/[A-Z]/.test(formData.password)) {
+      passwordProblems.push('Password must contain at least one uppercase letter.');
+    }
+    if (!/\d/.test(formData.password)) {
+      passwordProblems.push('Password must contain at least one number.');
+    }
+    if (passwordProblems.length > 0) {
+      setError(passwordProblems.join(' '));
+      return;
+    }
+
     setLoading(true);
     setError('');
 
@@ -73,7 +93,7 @@ export const Register: React.FC = () => {
       // The API host can answer with plain text (a proxy, or a backend that is
       // down), so read the body as text and only parse it when it is JSON.
       const rawBody = await response.text();
-      let data: { message?: string } = {};
+      let data: { message?: string; errors?: Array<{ msg?: string; path?: string }> } = {};
       let isJson = false;
       try {
         data = rawBody ? JSON.parse(rawBody) : {};
@@ -85,8 +105,25 @@ export const Register: React.FC = () => {
       if (response.ok) {
         setRegistrationEmail(formData.email);
         setShowOTP(true);
-      } else if (isJson && data.message) {
-        setError(data.message);
+      } else if (isJson) {
+        // The API returns one entry per failed field rule; show those exact
+        // messages instead of a generic "Validation failed".
+        const fieldMessages = (data.errors || [])
+          .map((fieldError) => fieldError.msg)
+          .filter((msg): msg is string => Boolean(msg));
+        const uniqueMessages = [...new Set(fieldMessages)];
+
+        if (uniqueMessages.length > 0) {
+          setError(
+            uniqueMessages
+              .map((msg) => (/[.!?]$/.test(msg) ? msg : `${msg}.`))
+              .join(' ')
+          );
+        } else if (data.message) {
+          setError(data.message);
+        } else {
+          setError(`Registration failed (HTTP ${response.status}). The server did not respond correctly — it may be offline.`);
+        }
       } else {
         setError(`Registration failed (HTTP ${response.status}). The server did not respond correctly — it may be offline.`);
       }
@@ -323,6 +360,9 @@ export const Register: React.FC = () => {
                   placeholder="••••••••"
                   required
                 />
+                <p className="text-xs text-white mt-1 opacity-80">
+                  At least 8 characters, with an uppercase letter, a lowercase letter and a number.
+                </p>
               </div>
               <div>
                 <label htmlFor="confirmPassword" className="block text-sm font-medium mb-1 text-white">

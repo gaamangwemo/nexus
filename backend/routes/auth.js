@@ -62,8 +62,13 @@ const registerValidation = [
   body('password')
     .isLength({ min: 8 })
     .withMessage('Password must be at least 8 characters long')
-    .matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/)
-    .withMessage('Password must contain at least one uppercase letter, one lowercase letter, and one number'),
+    // One rule per requirement, so a rejected password names exactly what is missing.
+    .matches(/[a-z]/)
+    .withMessage('Password must contain at least one lowercase letter')
+    .matches(/[A-Z]/)
+    .withMessage('Password must contain at least one uppercase letter')
+    .matches(/\d/)
+    .withMessage('Password must contain at least one number'),
   body('firstName')
     .isLength({ min: 2, max: 100 })
     .withMessage('First name must be between 2 and 100 characters')
@@ -84,6 +89,15 @@ const registerValidation = [
     .withMessage('Year of study must be between 1 and 6')
 ];
 
+// express-validator reports every rule that failed; turn those into one readable
+// message instead of the generic "Validation failed".
+const validationErrorMessage = (errors) => {
+  const messages = [...new Set(errors.array().map((error) => error.msg).filter(Boolean))];
+  if (messages.length === 0) return 'Validation failed';
+  if (messages.length === 1) return messages[0];
+  return messages.map((message) => (/[.!?]$/.test(message) ? message : `${message}.`)).join(' ');
+};
+
 const loginValidation = [
   body('email')
     .isEmail()
@@ -100,7 +114,7 @@ router.post('/register', otpLimiter, registerValidation, async (req, res) => {
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
       return res.status(400).json({
-        message: 'Validation failed',
+        message: validationErrorMessage(errors),
         errors: errors.array()
       });
     }
