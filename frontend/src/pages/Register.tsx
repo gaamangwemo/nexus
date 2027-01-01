@@ -215,7 +215,7 @@ export const Register: React.FC = () => {
                   value={formData.firstName}
                   onChange={handleChange}
                   className="input"
-                  placeholder="Mothusi"
+                  placeholder="Enter your first name"
                   required
                 />
               </div>
@@ -230,7 +230,7 @@ export const Register: React.FC = () => {
                   value={formData.lastName}
                   onChange={handleChange}
                   className="input"
-                  placeholder="Gaamangwe"
+                  placeholder="Enter your last name"
                   required
                 />
               </div>
@@ -249,7 +249,7 @@ export const Register: React.FC = () => {
                 maxLength={10}
                 pattern="20[0-2][0-9]\d{5,6}"
                 className="input"
-                placeholder="202200358"
+                placeholder="Enter your student ID"
                 title="9 or 10 digits starting with year (2000-2029)"
                 required
               />
@@ -267,7 +267,7 @@ export const Register: React.FC = () => {
                 value={formData.email}
                 onChange={handleChange}
                 className="input"
-                placeholder="you@example.com"
+                placeholder="Enter your email address"
                 required
               />
               <p className="text-xs text-white mt-1 opacity-80">Use an email address you can access to verify your account.</p>
@@ -284,7 +284,7 @@ export const Register: React.FC = () => {
                 value={formData.degreeProgram}
                 onChange={handleChange}
                 className="input"
-                placeholder="Computer Science"
+                placeholder="Enter your degree program"
                 required
               />
             </div>
@@ -322,7 +322,7 @@ export const Register: React.FC = () => {
                   value={formData.password}
                   onChange={handleChange}
                   className="input"
-                  placeholder="••••••••"
+                  placeholder="Enter a password"
                   required
                 />
                 <p className="text-xs text-white mt-1 opacity-80">
@@ -340,7 +340,7 @@ export const Register: React.FC = () => {
                   value={formData.confirmPassword}
                   onChange={handleChange}
                   className="input"
-                  placeholder="••••••••"
+                  placeholder="Re-enter your password"
                   required
                 />
               </div>
