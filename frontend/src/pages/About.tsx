@@ -58,54 +58,6 @@ export const About: React.FC = () => {
             </p>
           </div>
 
-          {/* Features Grid */}
-          <div className="grid grid-cols-3 gap-8 mb-8">
-            {/* Feature 1 */}
-            <div className="bg-white/10 backdrop-blur-sm rounded-2xl p-8 text-center">
-              <div className="w-16 h-16 bg-white rounded-full flex items-center justify-center mx-auto mb-4">
-                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#1e7a46" strokeWidth="2">
-                  <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-                  <circle cx="9" cy="7" r="4" />
-                  <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
-                  <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-                </svg>
-              </div>
-              <h3 className="text-white text-xl font-bold mb-3">Peer Learning</h3>
-              <p className="text-white text-sm">
-                Connect with fellow students to exchange knowledge and skills in a collaborative environment.
-              </p>
-            </div>
-
-            {/* Feature 2 */}
-            <div className="bg-white/10 backdrop-blur-sm rounded-2xl p-8 text-center">
-              <div className="w-16 h-16 bg-white rounded-full flex items-center justify-center mx-auto mb-4">
-                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#1e7a46" strokeWidth="2">
-                  <circle cx="12" cy="12" r="10" />
-                  <path d="M12 6v6l4 2" />
-                </svg>
-              </div>
-              <h3 className="text-white text-xl font-bold mb-3">Time Banking</h3>
-              <p className="text-white text-sm">
-                Earn credits by teaching your skills and spend them learning from others. Fair and balanced.
-              </p>
-            </div>
-
-            {/* Feature 3 */}
-            <div className="bg-white/10 backdrop-blur-sm rounded-2xl p-8 text-center">
-              <div className="w-16 h-16 bg-white rounded-full flex items-center justify-center mx-auto mb-4">
-                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#1e7a46" strokeWidth="2">
-                  <path d="M12 2L2 7l10 5 10-5-10-5z" />
-                  <path d="M2 17l10 5 10-5" />
-                  <path d="M2 12l10 5 10-5" />
-                </svg>
-              </div>
-              <h3 className="text-white text-xl font-bold mb-3">Graph Intelligence</h3>
-              <p className="text-white text-sm">
-                Smart matching algorithms connect you with the right peers based on skills and interests.
-              </p>
-            </div>
-          </div>
-
           {/* Values Section */}
           <div className="bg-white/10 backdrop-blur-sm rounded-3xl p-12">
             <h2 className="text-white text-3xl font-bold mb-6">Our Values</h2>
