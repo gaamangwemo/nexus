@@ -11,7 +11,7 @@ const STEPS = [
   },
   {
     title: 'Learn',
-    body: 'Spend the credits you earned on any skill you want to pick up. Your teaching pays for your next lesson, so learning never costs you money.',
+    body: 'Spend the credits you earned on any skill you want to pick up or spend them on vouchers. Your teaching pays for your next lesson, so learning never costs you money.',
   },
 ];
 
