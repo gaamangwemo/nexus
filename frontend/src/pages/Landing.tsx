@@ -7,7 +7,7 @@ const STEPS = [
   },
   {
     title: 'Earn',
-    body: 'Finish a session and time credits move from your learner into your balance. Credits are the only currency on NEXUS — there is nothing to buy.',
+    body: 'Finish a session and time credits move from your learner into your balance.
   },
   {
     title: 'Learn',
