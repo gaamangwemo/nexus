@@ -7,7 +7,7 @@ const STEPS = [
   },
   {
     title: 'Earn',
-    body: 'Finish a session and time credits move from your learner into your balance.
+    body: 'Finish a session and time credits move from your learner into your balance',
   },
   {
     title: 'Learn',
