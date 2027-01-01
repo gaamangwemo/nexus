@@ -1,5 +1,20 @@
 import { Link } from 'react-router-dom';
 
+const STEPS = [
+  {
+    title: 'Teach',
+    body: 'List the skills you already have and pick the sessions you can run. Other students find you by skill and send a session request.',
+  },
+  {
+    title: 'Earn',
+    body: 'Finish a session and time credits move from your learner into your balance. Credits are the only currency on NEXUS — there is nothing to buy.',
+  },
+  {
+    title: 'Learn',
+    body: 'Spend the credits you earned on any skill you want to pick up. Your teaching pays for your next lesson, so learning never costs you money.',
+  },
+];
+
 export const Landing: React.FC = () => {
   return (
     <div className="min-h-screen bg-white">
@@ -57,7 +72,7 @@ export const Landing: React.FC = () => {
         {/* Right Content */}
         <div className="w-full max-w-xl justify-self-center lg:justify-self-start">
           <h1 className="mb-6 text-3xl font-bold leading-tight text-gray-900">
-            The premier platform for skill exchange and peer learning
+            Learn any skill from a fellow student, and pay for it with the skills you teach
           </h1>
 
           <ul className="mb-6 list-disc space-y-2 pl-5 text-base leading-relaxed text-gray-700">
@@ -81,6 +96,40 @@ export const Landing: React.FC = () => {
           </div>
         </div>
       </main>
+
+      {/* How It Works Section */}
+      <section className="mx-auto w-full max-w-7xl px-6 pb-16 lg:px-10">
+        <div className="rounded-3xl border border-gray-100 bg-gray-50 px-6 py-10 lg:px-10">
+          <div className="mb-8 text-center">
+            <h2 className="text-2xl font-bold text-gray-900">How it works</h2>
+            <p className="mx-auto mt-2 max-w-2xl text-base leading-relaxed text-gray-600">
+              NEXUS runs on time credits instead of money. You earn them by teaching, then spend
+              them on the skills you want to learn next.
+            </p>
+          </div>
+
+          <ol className="grid grid-cols-1 gap-6 md:grid-cols-3">
+            {STEPS.map((step, index) => (
+              <li
+                key={step.title}
+                className="rounded-2xl bg-white p-6 transition-transform duration-300 hover:-translate-y-1"
+                style={{ boxShadow: '0 8px 24px rgba(0, 0, 0, 0.08)' }}
+              >
+                <div className="mb-4 flex items-center gap-3">
+                  <span
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-base font-bold text-white"
+                    style={{ background: '#1e7a46' }}
+                  >
+                    {index + 1}
+                  </span>
+                  <h3 className="text-lg font-bold text-gray-900">{step.title}</h3>
+                </div>
+                <p className="text-base leading-relaxed text-gray-700">{step.body}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
     </div>
   );
 };
